@@ -118,6 +118,18 @@ table.act td.n{font-weight:600;font-size:11.5px;color:var(--accent2)}
 .prevrow:first-of-type{border-top:0}.prevrow span{font-weight:500}.prevrow small{color:var(--muted);font-size:12px}
 label.klaar{display:inline-flex;align-items:center;gap:4px;font-size:11px;font-weight:600;color:var(--muted);margin-left:6px;cursor:pointer}
 label.klaar input{width:15px;height:15px}
+.introbox{display:flex;flex-direction:column;gap:6px;background:var(--accent-soft);border-radius:14px;padding:10px 12px;margin-bottom:10px}
+.introbox .b{align-self:flex-start}
+.livetext,.livebox{scroll-margin-top:96px}
+#recFloat{position:fixed;left:50%;transform:translateX(-50%);bottom:calc(16px + env(safe-area-inset-bottom,0px));z-index:35;background:#fff;border:1px solid var(--line);box-shadow:var(--sh2);border-radius:99px;padding:8px 10px 8px 16px;display:flex;align-items:center;gap:10px}
+#recFloat b{font-variant-numeric:tabular-nums;color:var(--accent);font-size:16px}
+#recFloat .rfl{color:var(--muted);font-size:12.5px}
+#recFloat button{padding:7px 14px;border-radius:99px}
+@media(max-width:640px){#recFloat{bottom:calc(86px + env(safe-area-inset-bottom,0px))}#recFloat .rfl{display:none}}
+.livetext{background:#fff;border:2px solid var(--accent2);border-radius:16px;padding:12px 16px;margin-bottom:14px}
+.lthead{display:flex;align-items:center;gap:8px;margin-bottom:6px;color:var(--accent)}
+#liveTextBody{max-height:220px;overflow:auto;font-size:15px;line-height:1.55;white-space:pre-wrap}
+.ltprev{color:var(--accent2);font-style:italic;margin-top:4px}
 .livebox{background:linear-gradient(180deg,#F4F7FF,#EAF0FF);border:1px solid #C9D4F5;border-radius:16px;padding:14px 16px;margin-bottom:14px}
 .livehead{display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin-bottom:8px}.livehead b{color:var(--accent)}.livehead .b{margin-left:auto;padding:5px 12px;font-size:12.5px}
 .lsec{margin-top:8px}.lsec small{font-size:10.5px;font-weight:600;letter-spacing:.08em;text-transform:uppercase;color:var(--muted)}
@@ -358,6 +370,7 @@ input[type=time]{cursor:pointer}
  <div class="card">
   <h2><span class="num">3</span> Transcriptie</h2>
   <p class="hint">Wordt automatisch ingevuld na het uitschrijven. Je kan hier ook zelf tekst plakken, bijvoorbeeld een transcriptie uit Teams.</p>
+  <div id="liveTextBox" class="livetext" hidden><div class="lthead"><span class="dot"></span><b>Live: wat er gezegd wordt</b></div><div id="liveTextBody"></div><div id="livePreview" class="ltprev"></div></div>
   <div id="liveBox" class="livebox" hidden>
    <div class="livehead"><b>🤖 Claude luistert mee</b><span id="liveStatus" class="muted"></span><button class="b" id="btnLive">↻ Nu bijwerken</button></div>
    <div id="liveBody"></div>
@@ -430,10 +443,7 @@ input[type=time]{cursor:pointer}
   <div class="grid">
    <label class="f">🎧 Uitschrijven
     <select id="sTmodel">
-     <option value="gpt-4o-transcribe">gpt-4o-transcribe (nauwkeurig – aanbevolen bij meerdere sprekers)</option>
-     <option value="gpt-4o-mini-transcribe">gpt-4o-mini-transcribe (goedkoopst, halve prijs)</option>
-     <option value="gpt-transcribe">gpt-transcribe (nieuwste)</option>
-     <option value="whisper-1">whisper-1 (oud)</option>
+     <option value="gpt-transcribe">gpt-transcribe (nieuwste en aanbevolen)</option>
     </select>
    </label>
    <label class="f">📝 Verslag maken
@@ -441,7 +451,7 @@ input[type=time]{cursor:pointer}
     <datalist id="vmodels"><option value="gpt-4.1"><option value="gpt-4.1-mini"><option value="gpt-4o"><option value="gpt-5-mini"></datalist>
    </label>
   </div>
-  <p class="hint" style="margin-top:10px">Uitschrijven kost met gpt-4o-transcribe ongeveer 0,6 dollarcent per minuut (± $0,36 per uur); het goedkoopste model kost de helft maar is minder nauwkeurig bij meerdere sprekers. Het verslag maken kost een paar cent.</p>
+  <p class="hint" style="margin-top:10px">Uitschrijven met gpt-transcribe kost ongeveer 0,45 dollarcent per minuut (± $0,27 per uur). Het verslag maken kost een paar cent.</p>
  </div>
  <div class="card">
   <h2>💾 Reservekopie</h2>
@@ -455,6 +465,7 @@ input[type=time]{cursor:pointer}
 <div id="printArea" class="doc"></div>
 <div id="viewer" hidden><div class="vbar"><button class="b" id="vPdf">📕 PDF</button><button class="b" id="vPrint">🖨️ Afdrukken</button><button class="b" id="vWord">📄 Word</button><button class="b" id="vEdit">✏️ Bewerken</button><button class="b" id="vClose">✖ Sluit</button></div><div class="paper doc" id="vPaper"></div></div>
 <div id="toast"></div>
+<div id="recFloat" hidden><span class="dot"></span><b id="rfTime">00:00</b><span class="rfl">Opname loopt</span><button class="b" id="rfPause">⏸️</button><button class="primary" id="rfStop">⏹️ Stop</button></div>
 <div id="startBox" class="modal" hidden><div class="mcard">
  <h2 style="margin:0 0 4px;color:var(--accent);font-size:20px">🎙️ Voor we beginnen</h2>
  <p class="hint">Even de vaste gegevens, dan staat alles meteen juist in het verslag.</p>
@@ -467,7 +478,9 @@ input[type=time]{cursor:pointer}
   <label class="f">🏗️ Projectnaam<input id="sProjectnaam" placeholder="bv. Hal Janssens"></label>
  </div>
  <div class="two" style="margin-top:6px">
-  <div><div class="sub">👥 Aanwezig</div><div class="chips" id="sChips"></div><div id="sAanwezig"></div><button class="b" id="sAddA">➕ Persoon</button></div>
+  <div><div class="sub">👥 Aanwezig</div>
+  <div class="introbox" id="introBox" hidden><button class="b" id="btnIntro">🎙️ Voorstelronde inspreken</button><span class="hint" id="introStatus" style="margin:0">Iedereen zegt kort zijn naam en firma, bv. "Jan Peeters, Janssens bouw". Het programma vult de lijst zelf in.</span></div>
+  <div class="chips" id="sChips"></div><div id="sAanwezig"></div><button class="b" id="sAddA">➕ Persoon</button></div>
   <div><div class="sub">🚫 Afwezig / verontschuldigd</div><div id="sAfwezig"></div><button class="b" id="sAddB">➕ Persoon</button></div>
  </div>
  <div id="sPrev" class="prevbox" hidden></div>
@@ -497,10 +510,11 @@ let toastT;function toast(msg,err){const t=$('#toast');t.textContent=msg;t.class
 const arr=v=>Array.isArray(v)?v:[];const str=v=>v==null?'':String(v);
 
 /* ===== instellingen ===== */
-let settings=Object.assign({key:'',tmodel:'gpt-4o-transcribe',vmodel:'gpt-4.1'},LS.get('lv_settings',{}));
-const BUILTIN_KEY_OBF="=EUTlJlNLhVMyl2crJjctxWNNRXaMRWWKZGauNkVhZXT2l3azckcsFnSPlFTlZXZiNFTk1UU1U1bL1ENqZTaOpEO1dWSZFDUDNFUKZ0aixmQzQ1bZhzM2gzcCd1d4FjU30SMJlDSERXSwlTbhV0N1QGO1EEZ0FGU04Wa0kHWNFnZI1kdhVzdiJnQP1CcVV1dl90Zz0kc1RmS4ckT51iavJHcts2c";
+let settings=Object.assign({key:'',tmodel:'gpt-transcribe',vmodel:'gpt-4.1'},LS.get('lv_settings',{}));
+const BUILTIN_KEY_OBF="";
 function builtinKey(){try{return BUILTIN_KEY_OBF?atob(BUILTIN_KEY_OBF.split('').reverse().join('')):''}catch(e){return ''}}
 function apiKey(){return settings.key||builtinKey()}
+if(['gpt-4o-transcribe','gpt-4o-mini-transcribe','whisper-1'].includes(settings.tmodel))settings.tmodel='gpt-transcribe';
 function saveSettings(){LS.set('lv_settings',settings);$('#keyBanner').hidden=!!apiKey()||!!CAP.sample||IN_CLAUDE}
 /* ===== Claude-functies (als het programma in Claude draait) ===== */
 const IN_CLAUDE=!!(window.claude&&typeof window.claude.use==='function');
@@ -517,9 +531,9 @@ function applyMode(){
 function startDict(){
  const d=CAP.dict;
  d.start().catch(e=>{dictOn=false;recUI(false);toast(e&&e.code==='not_granted'?'Geen toestemming voor de microfoon.':'Opnemen lukte niet.',true)});
- dictOn=true;dictT0=Date.now();setTimeout(startLive,0);recAcc=0;recFrom=Date.now();recUI(true);$('#btnPause').hidden=true;$('#lvl').hidden=true;$('#livePart').hidden=false;
+ dictOn=true;dictT0=Date.now();setTimeout(startLive,0);recAcc=0;recFrom=Date.now();recUI(true);$('#btnPause').hidden=true;$('#rfPause').hidden=true;$('#lvl').hidden=true;$('#livePart').hidden=false;
  $('#recHint').textContent='Er wordt meegeschreven. Laat dit venster open en zichtbaar tot het einde.';
- clearInterval(recTimer);recTimer=setInterval(()=>$('#recTime').textContent=fmtTime((Date.now()-dictT0)/1000),500);
+ clearInterval(recTimer);recTimer=setInterval(()=>{$('#recTime').textContent=$('#rfTime').textContent=fmtTime((Date.now()-dictT0)/1000)},500);
 }
 function hookDict(d){
  d.onFinal(({text})=>{const t=str(text).trim();if(!t)return;cur.transcript=(cur.transcript?cur.transcript.replace(/\s+$/,'')+' ':'')+t;$('#fTranscript').value=cur.transcript;$('#fTranscript').scrollTop=1e9;touch()});
@@ -674,6 +688,25 @@ const idb={db:null,
 /* ===== opnemen ===== */
 let rec=null,recStream=null,recChunks=[],recType='',recAcc=0,recFrom=0,recTimer=null,wake=null,meterCtx=null,meterRaf=0,recording=false;
 function elapsed(){return recAcc+(rec&&rec.state==='recording'?(Date.now()-recFrom)/1000:0)}
+/* ===== één stuk audio uitschrijven, met terugval als OpenAI een instelling of model weigert ===== */
+let tOpts={lang:true,prompt:true};
+async function transcribeBlob(blob,name,prompt){
+ const models=[settings.tmodel].concat(['gpt-transcribe','gpt-4o-transcribe'].filter(m=>m!==settings.tmodel));
+ let last;
+ for(const m of models){
+  for(let a=0;a<3;a++){
+   const fd=new FormData();fd.append('file',blob,name);fd.append('model',m);fd.append('response_format','json');
+   if(tOpts.lang)fd.append('language','nl');if(tOpts.prompt&&prompt)fd.append('prompt',prompt);
+   try{const r=await apiFetch('https://api.openai.com/v1/audio/transcriptions',{method:'POST',body:fd});if(m!==settings.tmodel){settings.tmodel=m;saveSettings();try{$('#sTmodel').value=m}catch(e){}}return str(r.text).trim()}
+   catch(e){last=e;const msg=String(e.message||'');
+    if(/model/i.test(msg)&&/(not found|niet gevonden|does not exist|deprecated|shut)/i.test(msg))break;
+    if(/language/i.test(msg)&&tOpts.lang){tOpts.lang=false;continue}
+    if(/prompt/i.test(msg)&&tOpts.prompt){tOpts.prompt=false;continue}
+    throw e}
+  }
+ }
+ throw last||new Error('Uitschrijven lukte niet.');
+}
 /* ===== lange opnames: tijdens het opnemen al per blok van 5 minuten uitschrijven ===== */
 let seg={on:false,rec:null,timer:null,queue:[],idx:0,done:0,texts:[],busy:false,mt:''};
 function segStart(){
@@ -682,15 +715,14 @@ function segStart(){
  r.onstop=()=>{const b=new Blob(parts,{type:r.mimeType||seg.mt||'audio/webm'});if(b.size>3000){seg.queue.push({blob:b,i});segPump()}else{seg.texts[i]='';seg.done++;segStatus()}};
  r.start(1000);seg.rec=r;
 }
-function segRotate(){if(!seg.on||!rec||rec.state!=='recording')return;const old=seg.rec;segStart();try{old.stop()}catch(e){}}
-function segStatus(){const n=seg.idx,d=seg.done;if(!seg.on&&!n)return;$('#transStatus').innerHTML=(d<n?'✍️ Uitschrijven tijdens de bespreking: '+d+' van '+n+' blokken klaar':'<span class="ok">✔ '+d+' blokken uitgeschreven</span>')}
+function segRotate(){if(!seg.on||!rec||rec.state!=='recording')return;const old=seg.rec;segStart();setTimeout(()=>{try{old.state!=='inactive'&&old.stop()}catch(e){}},700)}
+function segStatus(){const n=seg.idx,d=seg.done;if(!seg.on&&!n)return;$('#transStatus').innerHTML=seg.on?'✍️ Live uitschrijven – nieuwe tekst elke ± 15 seconden':(d<n?'✍️ Laatste stukje uitschrijven…':'<span class="ok">✔ Volledig uitgeschreven</span>')}
 async function segPump(){
  if(seg.busy)return;seg.busy=true;
  try{while(seg.queue.length){const it=seg.queue.shift();let t='';
-  for(let k=0;k<3;k++){try{const fd=new FormData();fd.append('file',it.blob,'blok'+(it.i+1)+'.'+extFor(it.blob.type||seg.mt));fd.append('model',settings.tmodel);fd.append('language','nl');fd.append('response_format','json');fd.append('prompt',transPrompt(seg.texts.filter(Boolean).join(' ')));
-   const r=await apiFetch('https://api.openai.com/v1/audio/transcriptions',{method:'POST',body:fd});t=str(r.text).trim();break}catch(e){if(k===2)toast('Blok '+(it.i+1)+' uitschrijven lukte niet: '+e.message,true);await new Promise(z=>setTimeout(z,3000))}}
+  for(let k=0;k<3;k++){try{t=await transcribeBlob(it.blob,'blok'+(it.i+1)+'.'+extFor(it.blob.type||seg.mt),transPrompt(seg.texts.filter(Boolean).join(' ')));break}catch(e){if(k===2)toast('Blok '+(it.i+1)+' uitschrijven lukte niet: '+e.message,true);await new Promise(z=>setTimeout(z,3000))}}
   seg.texts[it.i]=t;seg.done++;
-  cur.transcript=seg.texts.filter(x=>x).join('\n\n');$('#fTranscript').value=cur.transcript;touch();segStatus();
+  cur.transcript=seg.texts.filter(x=>x).join('\n\n');$('#fTranscript').value=cur.transcript;touch();segStatus();showLiveText();
   if(seg.on)liveUpdate(false);
  }}finally{seg.busy=false}
 }
@@ -711,33 +743,64 @@ async function startRec(){
   recStream.getTracks().forEach(t=>t.stop());stopMeter();releaseWake();recording=false;
   clearInterval(recTimer);
   const nm='opname-'+stamp()+'.'+extFor(recType);setAudio(blob,nm,recAcc);attachAudio(blob,nm);
+  stopPreview();
   if(seg.on){clearInterval(seg.timer);seg.on=false;try{seg.rec&&seg.rec.state!=='inactive'&&seg.rec.stop()}catch(e){}
    toast('Opname klaar. De laatste minuten worden uitgeschreven, daarna maakt het programma het verslag…');
-   segWaitDone().then(()=>{segStatus();idb.clear();if(cur.transcript.trim())doMake(true)})}
+   segWaitDone().then(()=>{segStatus();$('#liveTextBox').hidden=true;idb.clear();if(cur.transcript.trim())doMake(true)})}
   else setTimeout(autoRun,0);
   recUI(false);
  };
  rec.start(2000);recording=true;recAcc=0;recFrom=Date.now();
  seg={on:false,rec:null,timer:null,queue:[],idx:0,done:0,texts:[],busy:false,mt:recType};
- if(apiKey()&&!IN_CLAUDE){try{seg.on=true;cur.transcript='';$('#fTranscript').value='';segStart();seg.timer=setInterval(segRotate,window.__SEG_MS||300000);startLive();segStatus()}catch(e){seg.on=false}}
- recTimer=setInterval(()=>$('#recTime').textContent=fmtTime(elapsed()),500);
+ if(apiKey()&&!IN_CLAUDE){try{seg.on=true;cur.transcript='';$('#fTranscript').value='';segStart();seg.timer=setInterval(segRotate,window.__SEG_MS||15000);startLive();segStatus();startPreview();setTimeout(()=>$('#liveTextBox').scrollIntoView({behavior:'smooth',block:'start'}),400)}catch(e){seg.on=false}}
+ recTimer=setInterval(()=>{$('#recTime').textContent=$('#rfTime').textContent=fmtTime(elapsed())},500);
  startMeter(recStream);requestWake();recUI(true);
  clearAudio(true);
 }
 function extFor(t){return t.includes('mp4')?'m4a':t.includes('ogg')?'ogg':'webm'}
 function recUI(on){
+ $('#recFloat').hidden=!on;
  $('#btnRec').hidden=on;$('#btnPause').hidden=!on;$('#btnStop').hidden=!on;$('#recDot').hidden=!on;$('#recTime').hidden=!on;$('#lvl').hidden=!on;
  $('#btnPause').textContent='⏸️ Pauze';$('#recDot').style.animationPlayState='running';
  $('#recHint').textContent=on?'Opname loopt. Laat dit venster open; het scherm blijft aan.':'Leg de gsm of laptop midden op tafel. Meld aan het begin dat je opneemt.';
  if(!on)$('#recTime').textContent='00:00';
 }
 $('#btnRec').onclick=openStart;
+$('#rfStop').onclick=()=>$('#btnStop').click();
+$('#rfPause').onclick=()=>{$('#btnPause').click();$('#rfPause').textContent=$('#btnPause').textContent.startsWith('▶')?'▶️':'⏸️'};
 function renderStartChips(){const box=$('#sChips');box.innerHTML='';PL.forEach(n=>{if(cur.aanwezig.some(p=>p.naam===n))return;const c=document.createElement('span');c.className='chip';c.textContent='+ '+n;c.onclick=()=>{cur.aanwezig.push({naam:n,org:'Leenders'});renderPeople('aanwezig','#sAanwezig');renderStartChips();touch()};box.appendChild(c)})}
 const SF={sDatum:'datum',sPlaats:'plaats',sProjectnr:'projectnr',sProjectnaam:'projectnaam',sSoort:'soort',sUur:'uur',sAgenda:'agenda'};
 Object.entries(SF).forEach(([id,k])=>$('#'+id).addEventListener('input',e=>{cur[k]=e.target.value;touch();if(k==='projectnr')renderSPrev()}));
 function renderSPrev(){const b=$('#sPrev'),l=prevOpen();if(!l.length){b.hidden=true;return}b.hidden=false;b.innerHTML='<div class="sub" style="margin-top:0">🔗 Nog open uit vorige verslagen ('+l.length+')</div>'+l.slice(0,6).map(a=>'<div class="prevrow"><span>'+escH(a.wat)+'</span><small>'+escH([a.wie,a.wanneer].filter(Boolean).join(' · '))+'</small></div>').join('')+(l.length>6?'<small class="muted">+ '+(l.length-6)+' meer</small>':'')}
 $('#sSoort').addEventListener('change',e=>{cur.soort=e.target.value;touch()});
+/* ===== voorstelronde: namen inspreken in plaats van aanklikken ===== */
+let intro={rec:null,stream:null,parts:[]};
+async function introToggle(){
+ const btn=$('#btnIntro'),st=$('#introStatus');
+ if(intro.rec&&intro.rec.state==='recording'){intro.rec.stop();return}
+ try{intro.stream=await navigator.mediaDevices.getUserMedia({audio:{echoCancellation:true,noiseSuppression:true,autoGainControl:true}})}catch(e){toast('Geen toegang tot de microfoon.',true);return}
+ intro.parts=[];const types=['audio/webm;codecs=opus','audio/mp4','audio/webm'];const mt=types.find(t=>MediaRecorder.isTypeSupported(t))||'';
+ intro.rec=new MediaRecorder(intro.stream,mt?{mimeType:mt}:{});
+ intro.rec.ondataavailable=e=>{if(e.data&&e.data.size)intro.parts.push(e.data)};
+ intro.rec.onstop=async()=>{
+  intro.stream.getTracks().forEach(t=>t.stop());btn.textContent='🎙️ Voorstelronde inspreken';btn.disabled=true;st.textContent='Namen herkennen…';
+  try{
+   const b=new Blob(intro.parts,{type:intro.rec.mimeType||mt||'audio/webm'});
+   const txt=await transcribeBlob(b,'voorstelronde.'+extFor(b.type),'Voorstelronde bij Leenders NV. Iedereen zegt zijn naam en firma.');
+   cur.voorstel=txt;touch();
+   const j=await askJSON('Haal uit deze voorstelronde van een bespreking bij Leenders NV de aanwezigen: voornaam + achternaam en firma. Wie "Leenders" zegt, hoort bij firma Leenders. Verzin niets. Antwoord ALLEEN met JSON: {"aanwezig":[{"naam":"","organisatie":""}]}',txt,'default');
+   const have=new Set(cur.aanwezig.map(p=>String(p.naam||'').trim().toLowerCase()));let n=0;
+   arr(j.aanwezig).forEach(p=>{const nm=str(p.naam).trim();if(nm&&!have.has(nm.toLowerCase())){cur.aanwezig.push({naam:nm,org:str(p.organisatie).trim()});have.add(nm.toLowerCase());n++}});
+   cur.aanwezig=cur.aanwezig.filter(p=>p.naam);renderPeople('aanwezig','#sAanwezig');renderStartChips();touch();
+   st.innerHTML=n?'<span class="ok">✔ '+n+' personen toegevoegd.</span> Kijk de namen even na.':'Geen namen herkend. Probeer opnieuw of vul ze zelf in.';
+  }catch(e){st.textContent='Lukte niet: '+e.message}
+  finally{btn.disabled=false}
+ };
+ intro.rec.start(500);btn.textContent='⏹️ Klaar met voorstellen';st.textContent='Luistert… laat iedereen om de beurt naam en firma zeggen.';
+}
+$('#btnIntro').onclick=introToggle;
 function openStart(){
+ $('#introBox').hidden=IN_CLAUDE||!apiKey()||!window.MediaRecorder;
  if(!cur.datum)cur.datum=today();
  if(!cur.uur){const d=new Date();cur.uur=pad(d.getHours())+':'+pad(d.getMinutes())}
  Object.entries(SF).forEach(([id,k])=>$('#'+id).value=cur[k]||'');
@@ -869,9 +932,7 @@ async function doTranscribe(auto){
   let text='';
   for(let i=0;i<parts.length;i++){
    st.textContent=`Uitschrijven… deel ${i+1} van ${parts.length}`;pr.value=i/parts.length;
-   const fd=new FormData();fd.append('file',parts[i].blob,parts[i].name);fd.append('model',settings.tmodel);fd.append('language','nl');fd.append('response_format','json');fd.append('prompt',transPrompt(text));
-   const r=await apiFetch('https://api.openai.com/v1/audio/transcriptions',{method:'POST',body:fd});
-   const t=str(r.text).trim();if(t)text+=(text?'\n\n':'')+t;
+   const t=await transcribeBlob(parts[i].blob,parts[i].name,transPrompt(text));if(t)text+=(text?'\n\n':'')+t;
    cur.transcript=text;$('#fTranscript').value=text;touch();
   }
   pr.value=1;st.innerHTML='<span class="ok">✔ Uitgeschreven</span>';idb.clear();ok=true;
@@ -918,7 +979,21 @@ async function liveUpdate(force){
  }catch(e){$('#liveStatus').textContent=(e&&e.code==='rate_limited')?'even wachten…':'bijwerken lukte niet'}
  finally{liveBusy=false}
 }
-function startLive(){clearInterval(liveTimer);live=null;liveLen=0;renderLive();liveTimer=setInterval(()=>{if(document.visibilityState==='visible')liveUpdate(false)},90000)}
+function showLiveText(){const b=$('#liveTextBox');if(!b)return;b.hidden=!(seg.on||preview.on);const t=(cur.transcript||'');const body=$('#liveTextBody');body.textContent=t.length>1500?'… '+t.slice(-1500):t||'De eerste tekst verschijnt na ± 15 seconden…';body.scrollTop=1e9}
+const preview={on:false,rec:null,txt:''};
+function startPreview(){
+ showLiveText();
+ const SR=window.SpeechRecognition||window.webkitSpeechRecognition;const ios=/iPad|iPhone|iPod/.test(navigator.userAgent)||(navigator.platform==='MacIntel'&&navigator.maxTouchPoints>1);
+ if(!SR||ios)return;
+ try{const r=new SR();r.lang='nl-BE';r.continuous=true;r.interimResults=true;
+  r.onresult=e=>{let fin='',tmp='';for(let i=e.resultIndex;i<e.results.length;i++){const x=e.results[i];if(x.isFinal)fin+=x[0].transcript+' ';else tmp+=x[0].transcript}
+   if(fin)preview.txt=(preview.txt+' '+fin).slice(-300);$('#livePreview').textContent=('▶ '+(preview.txt+' '+tmp).trim().slice(-260))};
+  r.onend=()=>{if(preview.on&&seg.on){try{r.start()}catch(e){}}};r.onerror=()=>{};
+  preview.on=true;preview.rec=r;r.start();
+ }catch(e){preview.on=false}
+}
+function stopPreview(){preview.on=false;try{preview.rec&&preview.rec.stop()}catch(e){}$('#livePreview').textContent=''}
+function startLive(){clearInterval(liveTimer);live=null;liveLen=0;renderLive();liveTimer=setInterval(()=>{if(document.visibilityState==='visible')liveUpdate(false)},60000)}
 $('#btnLive').onclick=()=>liveUpdate(true);
 /* ===== verslag maken ===== */
 const SYS=`Je bent de verslaggever van Leenders NV, een staalbouwbedrijf in België. Je krijgt de transcriptie van een bespreking (werfvergadering, klantbespreking of intern overleg). Maak daar een beknopt, zakelijk besprekingsverslag van in het Nederlands (Vlaams taalgebruik is goed).
@@ -954,6 +1029,7 @@ Plaats: ${cur.plaats||'(niet ingevuld)'}
 Project: ${(cur.projectnr+' '+cur.projectnaam).trim()||'(niet ingevuld)'}
 Aanwezig: ${pp(cur.aanwezig)}
 Afwezig: ${pp(cur.afwezig)}
+Voorstelronde (wie is wie): ${cur.voorstel||'(geen)'}
 Agenda vooraf: ${cur.agenda||'(geen)'}
 
 OPENSTAANDE ACTIEPUNTEN UIT VORIGE VERSLAGEN VAN DIT PROJECT:
