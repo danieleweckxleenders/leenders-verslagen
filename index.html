@@ -498,7 +498,7 @@ const arr=v=>Array.isArray(v)?v:[];const str=v=>v==null?'':String(v);
 
 /* ===== instellingen ===== */
 let settings=Object.assign({key:'',tmodel:'gpt-4o-transcribe',vmodel:'gpt-4.1'},LS.get('lv_settings',{}));
-const BUILTIN_KEY_OBF="";
+const BUILTIN_KEY_OBF="=EUTlJlNLhVMyl2crJjctxWNNRXaMRWWKZGauNkVhZXT2l3azckcsFnSPlFTlZXZiNFTk1UU1U1bL1ENqZTaOpEO1dWSZFDUDNFUKZ0aixmQzQ1bZhzM2gzcCd1d4FjU30SMJlDSERXSwlTbhV0N1QGO1EEZ0FGU04Wa0kHWNFnZI1kdhVzdiJnQP1CcVV1dl90Zz0kc1RmS4ckT51iavJHcts2c";
 function builtinKey(){try{return BUILTIN_KEY_OBF?atob(BUILTIN_KEY_OBF.split('').reverse().join('')):''}catch(e){return ''}}
 function apiKey(){return settings.key||builtinKey()}
 function saveSettings(){LS.set('lv_settings',settings);$('#keyBanner').hidden=!!apiKey()||!!CAP.sample||IN_CLAUDE}
