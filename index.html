@@ -325,7 +325,7 @@ input[type=time]{cursor:pointer}
   <div class="two">
    <div>
     <div class="sub">👥 Aanwezig</div>
-    <div class="chips" id="plChips"></div>
+    <div class="chips" id="plChips" hidden></div>
     <div id="aanwezigList"></div>
     <button class="b" id="addAanwezig">➕ Persoon</button>
    </div>
@@ -480,12 +480,12 @@ input[type=time]{cursor:pointer}
  <div class="two" style="margin-top:6px">
   <div><div class="sub">👥 Aanwezig</div>
   <div class="introbox" id="introBox" hidden><button class="b" id="btnIntro">🎙️ Voorstelronde inspreken</button><span class="hint" id="introStatus" style="margin:0">Iedereen zegt kort zijn naam en firma, bv. "Jan Peeters, Janssens bouw". Het programma vult de lijst zelf in.</span></div>
-  <div class="chips" id="sChips"></div><div id="sAanwezig"></div><button class="b" id="sAddA">➕ Persoon</button></div>
+  <div class="chips" id="sChips" hidden></div><div id="sAanwezig"></div><button class="b" id="sAddA">➕ Persoon</button></div>
   <div><div class="sub">🚫 Afwezig / verontschuldigd</div><div id="sAfwezig"></div><button class="b" id="sAddB">➕ Persoon</button></div>
  </div>
  <div id="sPrev" class="prevbox" hidden></div>
  <label class="f" style="margin-top:14px">📝 Agenda of punten die zeker aan bod moeten komen (mag leeg)<textarea id="sAgenda" rows="2" placeholder="bv. levering liggers, kleur trappen, planning montage"></textarea></label>
- <label style="display:flex;gap:10px;align-items:center;margin-top:14px;font-weight:500"><input type="checkbox" id="sMelding" style="width:18px;height:18px"> Ik heb aan iedereen gemeld dat de bespreking wordt opgenomen.</label>
+ <p class="hint" style="margin-top:14px">💡 Alleen <b>projectnummer of projectnaam</b> is verplicht (voor de koppeling met vorige verslagen). De rest vul je in als je het weet. Meld bij de start even dat de bespreking wordt opgenomen.</p><input type="checkbox" id="sMelding" hidden>
  <p class="hint" id="sWarn" style="color:var(--bad);margin-top:8px" hidden></p>
  <div class="mfoot" style="display:flex;gap:8px;justify-content:flex-end;margin-top:16px;flex-wrap:wrap"><button class="b" id="sCancel">Annuleren</button><button class="primary" id="sStart">🎙️ Start opname</button></div>
 </div></div>
@@ -581,7 +581,7 @@ document.querySelectorAll('nav button').forEach(b=>b.onclick=()=>showTab(b.datas
 
 /* ===== formulier ===== */
 const FIELDS={fDatum:'datum',fPlaats:'plaats',fProjectnr:'projectnr',fProjectnaam:'projectnaam',fTranscript:'transcript'};
-Object.entries(FIELDS).forEach(([id,k])=>$('#'+id).addEventListener('input',e=>{cur[k]=e.target.value;touch();if(k==='projectnr')renderPrev()}));
+Object.entries(FIELDS).forEach(([id,k])=>$('#'+id).addEventListener('input',e=>{cur[k]=e.target.value;touch();if(k==='projectnr'||k==='projectnaam')renderPrev()}));
 
 function renderPeople(kind,boxSel){
  const box=$(boxSel||('#'+kind+'List'));box.innerHTML='';
@@ -594,7 +594,7 @@ function renderPeople(kind,boxSel){
  });
 }
 function renderChips(){
- const box=$('#plChips');box.innerHTML='';
+ const box=$('#plChips');box.innerHTML='';return;
  PL.forEach(n=>{if(cur.aanwezig.some(p=>p.naam===n))return;const c=document.createElement('span');c.className='chip';c.textContent='+ '+n;c.onclick=()=>{cur.aanwezig.push({naam:n,org:'Leenders'});renderPeople('aanwezig');renderChips();touch()};box.appendChild(c)});
 }
 $('#addAanwezig').onclick=()=>{cur.aanwezig.push({naam:'',org:''});renderPeople('aanwezig');$('#aanwezigList').lastChild.querySelector('input').focus();touch()};
@@ -625,7 +625,8 @@ function renderVerslag(){
 $('#addVerslag').onclick=()=>{cur.verslag.push({titel:'',tekst:'',punten:[]});renderVerslag();$('#verslagList').lastChild.querySelector('input').focus();touch()};
 
 /* ===== koppelen met vorige verslagen van hetzelfde project ===== */
-function prevReports(){const nr=String(cur.projectnr||'').trim().toLowerCase();if(!nr)return[];return store.items.filter(v=>v.id!==cur.id&&String(v.projectnr||'').trim().toLowerCase()===nr).sort((a,b)=>(b.datum||'').localeCompare(a.datum||''))}
+function linkKey(v){const nr=String(v.projectnr||'').trim().toLowerCase();return nr?'nr:'+nr:(String(v.projectnaam||'').trim()?'naam:'+String(v.projectnaam).trim().toLowerCase():'')}
+function prevReports(){const k=linkKey(cur),nm=String(cur.projectnaam||'').trim().toLowerCase();if(!k)return[];return store.items.filter(v=>v.id!==cur.id&&(linkKey(v)===k||(nm&&String(v.projectnaam||'').trim().toLowerCase()===nm))).sort((a,b)=>(b.datum||'').localeCompare(a.datum||''))}
 function prevOpen(){const out=[];prevReports().forEach(v=>arr(v.acties).forEach((a,i)=>{if(a&&a.wat&&!a.klaar)out.push({id:v.id+'#'+i,wat:a.wat,wie:a.wie||'',wanneer:a.wanneer||'',datum:v.datum})}));return out}
 function prevText(){const l=prevOpen();return l.length?l.map(a=>'- id '+a.id+': '+a.wat+(a.wie?' | wie: '+a.wie:'')+(a.wanneer?' | wanneer: '+a.wanneer:'')+' | uit verslag van '+fmtDate(a.datum)).join('\n'):'(geen)'}
 function markDone(id){const[vid,ix]=id.split('#');const v=store.items.find(x=>x.id===vid);if(!v||!v.acties||!v.acties[+ix])return;const c=JSON.parse(JSON.stringify(v));c.acties[+ix].klaar=true;c.updated=Date.now();saveV(c)}
@@ -768,9 +769,9 @@ function recUI(on){
 $('#btnRec').onclick=openStart;
 $('#rfStop').onclick=()=>$('#btnStop').click();
 $('#rfPause').onclick=()=>{$('#btnPause').click();$('#rfPause').textContent=$('#btnPause').textContent.startsWith('▶')?'▶️':'⏸️'};
-function renderStartChips(){const box=$('#sChips');box.innerHTML='';PL.forEach(n=>{if(cur.aanwezig.some(p=>p.naam===n))return;const c=document.createElement('span');c.className='chip';c.textContent='+ '+n;c.onclick=()=>{cur.aanwezig.push({naam:n,org:'Leenders'});renderPeople('aanwezig','#sAanwezig');renderStartChips();touch()};box.appendChild(c)})}
+function renderStartChips(){const box=$('#sChips');box.innerHTML='';return;PL.forEach(n=>{if(cur.aanwezig.some(p=>p.naam===n))return;const c=document.createElement('span');c.className='chip';c.textContent='+ '+n;c.onclick=()=>{cur.aanwezig.push({naam:n,org:'Leenders'});renderPeople('aanwezig','#sAanwezig');renderStartChips();touch()};box.appendChild(c)})}
 const SF={sDatum:'datum',sPlaats:'plaats',sProjectnr:'projectnr',sProjectnaam:'projectnaam',sSoort:'soort',sUur:'uur',sAgenda:'agenda'};
-Object.entries(SF).forEach(([id,k])=>$('#'+id).addEventListener('input',e=>{cur[k]=e.target.value;touch();if(k==='projectnr')renderSPrev()}));
+Object.entries(SF).forEach(([id,k])=>$('#'+id).addEventListener('input',e=>{cur[k]=e.target.value;touch();if(k==='projectnr'||k==='projectnaam')renderSPrev()}));
 function renderSPrev(){const b=$('#sPrev'),l=prevOpen();if(!l.length){b.hidden=true;return}b.hidden=false;b.innerHTML='<div class="sub" style="margin-top:0">🔗 Nog open uit vorige verslagen ('+l.length+')</div>'+l.slice(0,6).map(a=>'<div class="prevrow"><span>'+escH(a.wat)+'</span><small>'+escH([a.wie,a.wanneer].filter(Boolean).join(' · '))+'</small></div>').join('')+(l.length>6?'<small class="muted">+ '+(l.length-6)+' meer</small>':'')}
 $('#sSoort').addEventListener('change',e=>{cur.soort=e.target.value;touch()});
 /* ===== voorstelronde: namen inspreken in plaats van aanklikken ===== */
@@ -811,11 +812,8 @@ $('#sAddA').onclick=()=>{cur.aanwezig.push({naam:'',org:''});renderPeople('aanwe
 $('#sAddB').onclick=()=>{cur.afwezig.push({naam:'',org:''});renderPeople('afwezig','#sAfwezig');$('#sAfwezig').lastChild.querySelector('input').focus();touch()};
 $('#sCancel').onclick=()=>{$('#startBox').hidden=true;renderAll()};
 $('#sStart').onclick=()=>{
- const miss=[];if(!$('#sMelding').checked)miss.push('bevestig dat je gemeld hebt dat er wordt opgenomen');
- if(miss.length){$('#sWarn').textContent='Nog even: '+miss.join(', ')+'.';$('#sWarn').hidden=false;return}
- const soft=[];if(!cur.projectnr)soft.push('projectnummer');if(!cur.aanwezig.some(p=>p.naam))soft.push('aanwezigen');
- if(soft.length&&$('#sWarn').dataset.once!=='1'){$('#sWarn').dataset.once='1';$('#sWarn').textContent='Er ontbreekt nog: '+soft.join(' en ')+'. Klik nogmaals op Start om toch te beginnen.';$('#sWarn').hidden=false;return}
- $('#sWarn').dataset.once='';
+ if(!String(cur.projectnr||'').trim()&&!String(cur.projectnaam||'').trim()){$('#sWarn').textContent='Vul een projectnummer of een projectnaam in: daarmee wordt het verslag gekoppeld aan vorige besprekingen van hetzelfde project.';$('#sWarn').hidden=false;$('#sProjectnr').focus();return}
+ $('#sWarn').hidden=true;
  if(CAP.dict)startDict();
  $('#startBox').hidden=true;renderAll();
  if(!CAP.dict){if(IN_CLAUDE)startKeyboard();else startRec()}
