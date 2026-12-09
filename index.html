@@ -419,6 +419,12 @@ input[type=time]{cursor:pointer}
    <span id="keyStatus" class="status"></span>
   </div>
  </div>
+ <div class="card" id="buildCard">
+  <h2>📦 Sleutel inbouwen voor iedereen</h2>
+  <p class="hint" id="builtinState"></p>
+  <p class="hint">Maakt een nieuwe <b>index.html</b> met jouw sleutel erin. Upload die op GitHub (repository leenders-verslagen): daarna kan iedereen met de link meteen werken, zonder sleutel in te vullen. <b>Let op:</b> iedereen met de link gebruikt dan jouw OpenAI-tegoed. Zet bij OpenAI een maandlimiet.</p>
+  <button class="primary" id="btnBuild">📦 Maak index.html met ingebouwde sleutel</button>
+ </div>
  <div class="card" id="modelCard">
   <h2>🧠 Modellen</h2>
   <div class="grid">
@@ -492,14 +498,17 @@ const arr=v=>Array.isArray(v)?v:[];const str=v=>v==null?'':String(v);
 
 /* ===== instellingen ===== */
 let settings=Object.assign({key:'',tmodel:'gpt-4o-transcribe',vmodel:'gpt-4.1'},LS.get('lv_settings',{}));
-function saveSettings(){LS.set('lv_settings',settings);$('#keyBanner').hidden=!!settings.key||!!CAP.sample||IN_CLAUDE}
+const BUILTIN_KEY_OBF="";
+function builtinKey(){try{return BUILTIN_KEY_OBF?atob(BUILTIN_KEY_OBF.split('').reverse().join('')):''}catch(e){return ''}}
+function apiKey(){return settings.key||builtinKey()}
+function saveSettings(){LS.set('lv_settings',settings);$('#keyBanner').hidden=!!apiKey()||!!CAP.sample||IN_CLAUDE}
 /* ===== Claude-functies (als het programma in Claude draait) ===== */
 const IN_CLAUDE=!!(window.claude&&typeof window.claude.use==='function');
 const CAP={sample:null,dict:null,dl:null,assets:null};
 let dictOn=false,dictT0=0;
 function applyMode(){
  if(!IN_CLAUDE)return;
- $('#keyBanner').hidden=true;$('#keyCard').hidden=true;$('#modelCard').hidden=true;
+ $('#keyBanner').hidden=true;$('#keyCard').hidden=true;$('#modelCard').hidden=true;$('#buildCard').hidden=true;
  $('#btnTrans').hidden=true;$('#claudeHint').hidden=false;$('#uploadLbl').firstChild.textContent='📁 Opname van je gsm toevoegen';
  $('#btnPrint').hidden=true;$('#vPrint').hidden=true;
  $('#listHint').textContent='Je verslagen worden online bewaard bij je account: je ziet ze op je gsm én op je computer.';
@@ -629,8 +638,8 @@ function renderAll(){
 
 /* ===== OpenAI ===== */
 async function apiFetch(url,opts={},tries=3){
- if(!settings.key)throw new Error('Geen API-sleutel ingevuld (zie Instellingen).');
- opts.headers=Object.assign({Authorization:'Bearer '+settings.key},opts.headers||{});
+ if(!apiKey())throw new Error('Geen API-sleutel ingevuld (zie Instellingen).');
+ opts.headers=Object.assign({Authorization:'Bearer '+apiKey()},opts.headers||{});
  let last;
  for(let t=0;t<tries;t++){
   let r;
@@ -710,7 +719,7 @@ async function startRec(){
  };
  rec.start(2000);recording=true;recAcc=0;recFrom=Date.now();
  seg={on:false,rec:null,timer:null,queue:[],idx:0,done:0,texts:[],busy:false,mt:recType};
- if(settings.key&&!IN_CLAUDE){try{seg.on=true;cur.transcript='';$('#fTranscript').value='';segStart();seg.timer=setInterval(segRotate,window.__SEG_MS||300000);startLive();segStatus()}catch(e){seg.on=false}}
+ if(apiKey()&&!IN_CLAUDE){try{seg.on=true;cur.transcript='';$('#fTranscript').value='';segStart();seg.timer=setInterval(segRotate,window.__SEG_MS||300000);startLive();segStatus()}catch(e){seg.on=false}}
  recTimer=setInterval(()=>$('#recTime').textContent=fmtTime(elapsed()),500);
  startMeter(recStream);requestWake();recUI(true);
  clearAudio(true);
@@ -847,7 +856,7 @@ function transPrompt(prev){
 let busy=false;
 async function doTranscribe(auto){
  if(busy||!audioBlob)return false;
- if(!settings.key){toast('Vul eerst je API-sleutel in bij Instellingen.',true);showTab('inst');return false}
+ if(!apiKey()){toast('Vul eerst je API-sleutel in bij Instellingen.',true);showTab('inst');return false}
  if(!auto&&cur.transcript.trim()&&!await ask('Er staat al een transcriptie. Vervangen door een nieuwe?'))return false;
  let ok=false;
  busy=true;$('#btnTrans').disabled=true;const st=$('#transStatus'),pr=$('#transProg');pr.hidden=false;pr.value=0;
@@ -875,7 +884,7 @@ async function doTranscribe(auto){
 $('#btnTrans').onclick=()=>doTranscribe(false);
 /* alles vanzelf: opname -> uitschrijven -> verslag */
 async function autoRun(){
- if(IN_CLAUDE||!settings.key||!audioBlob)return;
+ if(IN_CLAUDE||!apiKey()||!audioBlob)return;
  toast('Opname ontvangen. Het programma schrijft uit en maakt het verslag…');
  if(await doTranscribe(true))await doMake(true);
 }
@@ -885,7 +894,7 @@ const LIVE_SYS=`Je luistert mee met een bespreking bij Leenders NV (staalbouw, B
 Antwoord ALLEEN met JSON:
 {"kort":["max 5 korte punten: wat is tot nu toe besproken of afgesproken"],"acties":[{"wat":"","wie":"","wanneer":""}],"agenda_nog":["agendapunten die nog niet besproken zijn"],"vorige":[{"wat":"","status":"afgerond|open|nog niet besproken"}],"vragen":["korte vragen die je NU in de bespreking best nog stelt, bv. wie doet dit, tegen wanneer, welke kleur, welk aantal"]}`;
 let live=null,liveLen=0,liveBusy=false,liveTimer=null;
-function liveAvailable(){return !!CAP.sample||(!IN_CLAUDE&&!!settings.key)}
+function liveAvailable(){return !!CAP.sample||(!IN_CLAUDE&&!!apiKey())}
 function renderLive(){
  const box=$('#liveBox');if(!box)return;
  const on=liveAvailable()&&(dictOn||seg.on||!$('#kbHint').hidden||!!live);box.hidden=!on;if(!on)return;
@@ -932,7 +941,7 @@ async function doMake(auto){
  if(busy)return;
  const tr=$('#fTranscript').value.trim();
  if(!tr){toast('Er is nog geen transcriptie.',true);return}
- if(!settings.key&&!CAP.sample){toast('Vul eerst je API-sleutel in bij Instellingen.',true);showTab('inst');return}
+ if(!apiKey()&&!CAP.sample){toast('Vul eerst je API-sleutel in bij Instellingen.',true);showTab('inst');return}
 if(!auto&&(cur.verslag.length||cur.acties.length)&&!await ask('Het huidige verslag wordt vervangen door een nieuw. Doorgaan?'))return;
  busy=true;$('#btnMake').disabled=true;const st=$('#makeStatus');st.textContent='Verslag maken… (even geduld)';
  try{
@@ -1029,6 +1038,19 @@ $('#sTmodel').onchange=e=>{settings.tmodel=e.target.value;saveSettings()};
 $('#sVmodel').oninput=e=>{settings.vmodel=e.target.value.trim()||'gpt-4.1';saveSettings()};
 $('#btnShowKey').onclick=()=>{const k=$('#sKey');k.type=k.type==='password'?'text':'password'};
 $('#btnDelKey').onclick=()=>{settings.key='';$('#sKey').value='';saveSettings();$('#keyStatus').textContent='Sleutel gewist'};
+function showBuiltin(){const b=!!builtinKey();$('#builtinState').innerHTML=b?'<span class="ok">✔ In deze versie zit een ingebouwde sleutel: iedereen met de link kan meteen werken.</span>':'In deze versie zit nog geen ingebouwde sleutel.';if(b&&!settings.key)$('#sKey').placeholder='Ingebouwde sleutel actief – hier niets invullen'}
+showBuiltin();
+$('#btnBuild').onclick=async()=>{
+ const k=(settings.key||'').trim();
+ if(!k){toast('Plak eerst je sleutel in het vak hierboven en klik op Sleutel testen.',true);return}
+ if(!await ask('Iedereen die de link heeft, kan dan uitschrijven en verslagen maken op jouw OpenAI-tegoed. Heb je bij OpenAI een maandlimiet ingesteld? Doorgaan?','Ja, maak het bestand'))return;
+ let src='';try{src=await (await fetch(location.href.split('#')[0],{cache:'no-store'})).text()}catch(e){}
+ if(!src||src.indexOf('const BUILTIN_KEY_OBF="')<0){toast('Het bestand kon niet gelezen worden. Open het programma via de Render-link en probeer opnieuw.',true);return}
+ const obf=btoa(k).split('').reverse().join('');
+ src=src.replace(/const BUILTIN_KEY_OBF="[^"]*";/,'const BUILTIN_KEY_OBF="'+obf+'";');
+ download(new Blob([src],{type:'text/html'}),'index.html');
+ toast('index.html gemaakt. Upload dit bestand op GitHub in leenders-verslagen (vervang het oude).');
+};
 $('#btnTestKey').onclick=async()=>{const s=$('#keyStatus');s.textContent='Testen…';try{await apiFetch('https://api.openai.com/v1/models',{},1);s.innerHTML='<span class="ok">✔ De sleutel werkt</span>'}catch(e){s.innerHTML='<span class="warn">'+escH(e.message)+'</span>'}};
 
 /* ===== afdrukken ===== */
