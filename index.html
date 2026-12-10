@@ -396,8 +396,6 @@ input[type=time]{cursor:pointer}
 
   <div class="sub" style="margin-top:0">📝 Samenvatting <button class="b" id="btnSam" style="margin-left:auto;padding:5px 12px;font-size:12.5px;text-transform:none;letter-spacing:0">🤖 Samenvatting maken</button></div>
   <textarea id="fSam" rows="4" placeholder="Korte samenvatting van de bespreking (komt op blad 1)"></textarea>
-  <div class="sub">⭐ Belangrijkste afspraken <span style="text-transform:none;letter-spacing:0;font-weight:400">– één per lijn</span></div>
-  <textarea id="fBes" rows="3" placeholder="bv. Levering liggers in WK 12"></textarea>
   <div class="sub" style="margin-top:20px">🗒️ Verslag</div>
   <div id="verslagList"></div>
   <button class="b" id="addVerslag">➕ Punt in verslag</button>
@@ -589,7 +587,6 @@ document.querySelectorAll('nav button').forEach(b=>b.onclick=()=>showTab(b.datas
 
 /* ===== formulier ===== */
 const FIELDS={fDatum:'datum',fPlaats:'plaats',fProjectnr:'projectnr',fProjectnaam:'projectnaam',fTranscript:'transcript',fSam:'samenvatting'};
-$('#fBes').addEventListener('input',e=>{cur.beslissingen=e.target.value.split('\n');touch()});
 Object.entries(FIELDS).forEach(([id,k])=>$('#'+id).addEventListener('input',e=>{cur[k]=e.target.value;touch();if(k==='projectnr'||k==='projectnaam')renderPrev()}));
 
 function renderPeople(kind,boxSel){
@@ -656,7 +653,7 @@ $('#addActie').onclick=()=>{cur.acties.push({wat:'',wie:'',wanneer:''});renderAc
 
 function renderAll(){
  setTimeout(()=>{renderPrev();renderLive()},0);
- Object.entries(FIELDS).forEach(([id,k])=>$('#'+id).value=cur[k]||'');$('#fBes').value=arr(cur.beslissingen).join('\n');
+ Object.entries(FIELDS).forEach(([id,k])=>$('#'+id).value=cur[k]||'');
  renderPeople('aanwezig');renderPeople('afwezig');renderChips();renderOnderwerpen();renderVerslag();renderActies();
 }
 
@@ -1003,7 +1000,7 @@ function stopPreview(){preview.on=false;try{preview.rec&&preview.rec.stop()}catc
 function startLive(){clearInterval(liveTimer);live=null;liveLen=0;renderLive();liveTimer=setInterval(()=>{if(document.visibilityState==='visible')liveUpdate(false)},60000)}
 $('#btnLive').onclick=()=>liveUpdate(true);
 /* ===== verslag maken ===== */
-const SAMRULE="\"samenvatting\": een samenvatting van wat er in de bespreking gezegd is en wat belangrijk is, in 4 tot 6 zinnen. Geef de inhoud zelf weer: de concrete feiten, cijfers, problemen, standpunten en wat er beslist werd (bv. \"De liggers worden in WK 12 geleverd; de klant wil de trappen in RAL 7016.\"). Schrijf NIET over de bespreking zelf: geen zinnen als \"Er werd gesproken over…\", \"Bespreking van…\" of \"Het overleg ging over…\". Begin met het belangrijkste. Laat bijzaken weg. \"beslissingen\": de belangrijkste beslissingen of afspraken, maximum 5, elk kort en concreet.";
+const SAMRULE="\"samenvatting\": een samenvatting van wat er in de bespreking gezegd is en wat belangrijk is, in 4 tot 6 zinnen. Geef de inhoud zelf weer: de concrete feiten, cijfers, problemen, standpunten en wat er beslist werd (bv. \"De liggers worden in WK 12 geleverd; de klant wil de trappen in RAL 7016.\"). Schrijf NIET over de bespreking zelf: geen zinnen als \"Er werd gesproken over…\", \"Bespreking van…\" of \"Het overleg ging over…\". Begin met het belangrijkste. Laat bijzaken weg.";
 const SYS=`Je bent de verslaggever van Leenders NV, een staalbouwbedrijf in België. Je krijgt de transcriptie van een bespreking (werfvergadering, klantbespreking of intern overleg). Maak daar een beknopt, zakelijk besprekingsverslag van in het Nederlands (Vlaams taalgebruik is goed).
 
 Regels:
@@ -1016,11 +1013,11 @@ Regels:
 - Koppel wat bij elkaar hoort: komt een onderwerp later in het gesprek terug, voeg het samen in één verslagpunt. Volg waar mogelijk de volgorde van de agenda.
 - Je krijgt ook de openstaande actiepunten uit vorige verslagen van hetzelfde project, elk met een id. Geef in "opvolging" voor elk van die actiepunten aan of het in deze bespreking "afgerond" is, nog "open" blijft, of "niet besproken" werd, met een korte opmerking uit het gesprek. Blijft een vorig actiepunt open met een nieuwe afspraak, zet het dan ook in "acties".
 - Agendapunten die niet aan bod kwamen, zet je in "niet_besproken".
-- "samenvatting": een samenvatting van wat er in de bespreking gezegd is en wat belangrijk is, in 4 tot 6 zinnen. Geef de inhoud zelf weer: de concrete feiten, cijfers, problemen, standpunten en wat er beslist werd (bv. "De liggers worden in WK 12 geleverd; de klant wil de trappen in RAL 7016."). Schrijf NIET over de bespreking zelf: geen zinnen als "Er werd gesproken over…", "Bespreking van…" of "Het overleg ging over…". Begin met het belangrijkste. Laat bijzaken weg. "beslissingen": de belangrijkste beslissingen of afspraken, maximum 5, elk kort en concreet.
+- "samenvatting": een samenvatting van wat er in de bespreking gezegd is en wat belangrijk is, in 4 tot 6 zinnen. Geef de inhoud zelf weer: de concrete feiten, cijfers, problemen, standpunten en wat er beslist werd (bv. "De liggers worden in WK 12 geleverd; de klant wil de trappen in RAL 7016."). Schrijf NIET over de bespreking zelf: geen zinnen als "Er werd gesproken over…", "Bespreking van…" of "Het overleg ging over…". Begin met het belangrijkste. Laat bijzaken weg.
 - Bij wie in de actielijst: de persoon die het doet als dat duidelijk is, anders de firma.
 
 Antwoord ALLEEN met JSON in deze vorm:
-{"plaats":"","aanwezig":[{"naam":"","organisatie":""}],"afwezig":[{"naam":"","organisatie":""}],"onderwerpen":[""],"verslag":[{"titel":"","tekst":"","punten":[""]}],"acties":[{"wat":"","wie":"","wanneer":""}],"opvolging":[{"id":"","status":"afgerond|open|niet besproken","opmerking":""}],"niet_besproken":[""],"samenvatting":"","beslissingen":[""]}
+{"plaats":"","aanwezig":[{"naam":"","organisatie":""}],"afwezig":[{"naam":"","organisatie":""}],"onderwerpen":[""],"verslag":[{"titel":"","tekst":"","punten":[""]}],"acties":[{"wat":"","wie":"","wanneer":""}],"opvolging":[{"id":"","status":"afgerond|open|niet besproken","opmerking":""}],"niet_besproken":[""],"samenvatting":""}
 "onderwerpen" is de korte opsomming van de besproken onderwerpen, in dezelfde volgorde als "verslag". Vul aanwezigen alleen in als ze uit de gegevens of de transcriptie blijken.`;
 async function doMake(auto){
  if(busy)return;
@@ -1059,7 +1056,7 @@ ${tr}`;
   }
   j=j||{};
   cur.onderwerpen=arr(j.onderwerpen).map(str).filter(Boolean);
-  cur.samenvatting=str(j.samenvatting).trim();cur.beslissingen=arr(j.beslissingen).map(str).map(x=>x.trim()).filter(Boolean).slice(0,5);
+  cur.samenvatting=str(j.samenvatting).trim();
   cur.verslag=arr(j.verslag).map(v=>({titel:str(v.titel),tekst:str(v.tekst),punten:arr(v.punten).map(str).filter(Boolean)}));
   cur.acties=arr(j.acties).map(a=>({wat:str(a.wat),wie:str(a.wie),wanneer:str(a.wanneer)}));
   const prevMap=new Map(prevOpen().map(a=>[a.id,a]));
@@ -1089,9 +1086,9 @@ $('#btnSam').onclick=async()=>{
  const btn=$('#btnSam');btn.disabled=true;btn.textContent='⏳ Bezig…';
  try{
   const txt=cur.verslag.map((x,i)=>pad(i+1)+'. '+x.titel+(x.tekst?'\n'+x.tekst:'')+arr(x.punten).filter(Boolean).map(p=>'\n- '+p).join('')).join('\n\n')+'\n\nACTIELIJST:\n'+cur.acties.filter(a=>a.wat).map(a=>'- '+a.wat+(a.wie?' ('+a.wie+')':'')+(a.wanneer?' – '+a.wanneer:'')).join('\n');
-  const j=await askJSON('Je bent de verslaggever van Leenders NV (staalbouw, België). Je krijgt een besprekingsverslag'+(cur.transcript&&cur.transcript.trim()?' en de transcriptie van de bespreking':'')+'. Maak in het Nederlands: '+SAMRULE+' Verzin niets. Antwoord ALLEEN met JSON: {"samenvatting":"","beslissingen":[""]}','Project: '+[cur.projectnr,cur.projectnaam].filter(Boolean).join(' ')+'\nDatum: '+fmtDate(cur.datum)+'\n\nVERSLAG:\n'+txt+(cur.transcript&&cur.transcript.trim()?'\n\nTRANSCRIPTIE:\n'+cur.transcript.slice(0,60000):''),'default');
-  cur.samenvatting=str(j.samenvatting).trim();cur.beslissingen=arr(j.beslissingen).map(str).map(x=>x.trim()).filter(Boolean).slice(0,5);
-  $('#fSam').value=cur.samenvatting;$('#fBes').value=cur.beslissingen.join('\n');touch();saveCurrent(true);toast('Samenvatting gemaakt.');
+  const j=await askJSON('Je bent de verslaggever van Leenders NV (staalbouw, België). Je krijgt een besprekingsverslag'+(cur.transcript&&cur.transcript.trim()?' en de transcriptie van de bespreking':'')+'. Maak in het Nederlands: '+SAMRULE+' Verzin niets. Antwoord ALLEEN met JSON: {"samenvatting":""}','Project: '+[cur.projectnr,cur.projectnaam].filter(Boolean).join(' ')+'\nDatum: '+fmtDate(cur.datum)+'\n\nVERSLAG:\n'+txt+(cur.transcript&&cur.transcript.trim()?'\n\nTRANSCRIPTIE:\n'+cur.transcript.slice(0,60000):''),'default');
+  cur.samenvatting=str(j.samenvatting).trim();
+  $('#fSam').value=cur.samenvatting;touch();saveCurrent(true);toast('Samenvatting gemaakt.');
  }catch(e){toast('Samenvatting maken lukte niet: '+(e&&e.message||e),true)}
  finally{btn.disabled=false;btn.textContent='🤖 Samenvatting maken'}
 };
@@ -1164,7 +1161,6 @@ function verslagHtml(v){
  <div class="meta"><div class="tile"><small>📅 Datum</small><b>${fmtDate(v.datum)||'—'}${v.uur?' · '+escH(v.uur):''}</b></div><div class="tile"><small>📍 Plaats</small><b>${escH(plaats)||'—'}</b></div><div class="tile"><small>🏗️ Project</small><b>${escH([pnr,pnaam].filter(Boolean).join(' – '))||'—'}</b></div></div>
  <div class="pp"><div class="box"><small>👥 Aanwezig</small><ul>${pl(v.aanwezig)}</ul></div><div class="box"><small>🚫 Afwezig</small><ul>${pl(v.afwezig)}</ul></div></div>
  ${String(v.samenvatting||'').trim()?`<div class="sec">📝 Samenvatting</div><div class="sumbox">${escH(v.samenvatting).replace(/\n/g,'<br>')}</div>`:''}
- ${arr(v.beslissingen).filter(x=>String(x).trim()).length?`<div class="sec">⭐ Belangrijkste afspraken</div><div class="vi besl"><div></div><div><ul>${arr(v.beslissingen).filter(x=>String(x).trim()).map(x=>'<li>'+escH(x)+'</li>').join('')}</ul></div></div>`:''}
  <div class="sec">🗒️ Verslag</div>${v.verslag.length?v.verslag.map((x,i)=>{const pts=arr(x.punten).filter(p=>String(p).trim());return `<div class="vi"><span class="n">${pad(i+1)}</span><div><b>${escH(x.titel)}</b>${x.tekst?'<p>'+escH(x.tekst).replace(/\n/g,'<br>')+'</p>':''}${pts.length?'<ul>'+pts.map(p=>'<li>'+ptH(p)+'</li>').join('')+'</ul>':''}</div></div>`}).join(''):'<div class="empty">Nog geen verslag.</div>'}
  <div class="sec">✅ Actielijst</div><table><thead><tr><th style="width:9%">Nr</th><th>Wat</th><th style="width:22%">Wie</th><th style="width:18%">Wanneer</th></tr></thead><tbody>${ac.length?ac.map((a,i)=>`<tr><td><span class="nr">${pad(i+1)}</span></td><td>${escH(a.wat)}</td><td class="wie">${escH(a.wie)}</td><td>${a.wanneer?'<span class="wk">'+escH(a.wanneer)+'</span>':''}</td></tr>`).join(''):'<tr><td></td><td class="empty">Geen actiepunten.</td><td></td><td></td></tr>'}</tbody></table><img class="dfoot" src="${FOOT_IMG}" alt="Leenders NV – adressen en certificaten">`}
 function printVerslag(v){$('#printArea').innerHTML=verslagHtml(v);const img=$('#printArea img.dlogo');const go=()=>{try{window.print()}catch(e){toast('Afdrukken lukt hier niet.',true)}};if(img.complete)go();else img.onload=go}
@@ -1273,7 +1269,7 @@ function buildPdf(v){
  y+=bh+20;
 
  // samenvatting + belangrijkste afspraken op blad 1
- const sam=String(v.samenvatting||'').trim(),bes=arr(v.beslissingen).map(x=>String(x).trim()).filter(Boolean);
+ const sam=String(v.samenvatting||'').trim();
  if(sam){
   sec('Samenvatting');
   const sl=[];sam.split(/\n+/).forEach((par,pi)=>{if(pi)sl.push('');pdfWrap(par,'F1',10,CW-40).forEach(l=>sl.push(l))});
@@ -1281,12 +1277,7 @@ function buildPdf(v){
   rr(M,y,CW,sh,9,[.933,.949,.992]);rr(M+.7,y+9,3.2,sh-18,1.6,C.blue);
   let yy=y+16;sl.forEach(l=>{if(l)T(M+22,yy,l,'F1',10,C.fg);yy+=l?15:7});y+=sh+16;
  }
- if(bes.length){
-  sec('Belangrijkste afspraken');
-  bes.forEach(x=>{const ls=pdfWrap(x,'F1',10,CW-24);need(ls.length*15+6);circ(M+6,y+5.5,5.5,C.okSoft);check(M+3.6,y+5.9,C.ok);ls.forEach((l,j)=>T(M+20,y+j*15,l,'F1',10,C.fg));y+=ls.length*15+6});
-  y+=8;
- }
- if(sam||bes.length)newPage();
+ if(sam)newPage();
 
  // verslag: elk punt blijft samen op één blad (alleen een punt langer dan een volledig blad loopt door)
  need(SEC_H+60);sec('Verslag');
@@ -1422,9 +1413,8 @@ function buildBody(v){
  const pw=Math.floor((TW-120)/2),pp=(l,list)=>{const f=arr(list).filter(p=>String(p.naam||'').trim());return dCell(pw,dP(dR(l,{b:true,caps:true,c:DX.muted,sz:13,sp:16}),{after:80})+(f.length?f.map(p=>dP(dR(p.naam,{b:true,sz:19})+(cleanV(p.org)?dR('  · '+p.org,{c:DX.muted,sz:19}):''),{after:30})).join(''):dP(dR('—',{c:DX.muted}))),{fill:DX.surf,mt:130,mb:130,ml:200})};
  b+=dTbl([pw,pw],dRow(pp('Aanwezig',v.aanwezig)+pp('Afwezig',v.afwezig),{spacing:40}),{spacing:40,ind:-40});
  // samenvatting
- const sam=String(v.samenvatting||'').trim(),bes=arr(v.beslissingen).map(x=>String(x).trim()).filter(Boolean),hasSum=!!(sam||bes.length);
+ const sam=String(v.samenvatting||'').trim(),hasSum=!!sam;
  if(sam){b+=sec('Samenvatting');b+=dTbl([TW],dRow(dCell(TW,sam.split(/\n+/).map((t,i,a)=>dP(dR(t,{sz:20}),{line:300,after:i<a.length-1?100:0})).join(''),{fill:DX.soft2,bdr:'<w:left '+dB(DX.blue,24)+'/>',mt:170,mb:170,ml:240,mr:240})))}
- if(bes.length){b+=sec('Belangrijkste afspraken');bes.forEach(x=>{b+=dP(dR('✓',{b:true,c:DX.ok,sz:19})+'<w:r><w:tab/></w:r>'+dR(x,{sz:19}),{after:70,line:264,tabs:'<w:tab w:val="left" w:pos="340"/>',ind:'<w:ind w:left="340" w:hanging="340"/>'})})}
  // verslag
  b+=sec('Verslag',hasSum?{pb:true,before:0}:{});
  if(!v.verslag.length)b+=dP(dR('Nog geen verslag.',{i:true,c:DX.muted}));
