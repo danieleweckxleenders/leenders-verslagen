@@ -929,17 +929,21 @@ async function diarizeBlob(blob,name,refs){
 }
 /* hele opname uitschrijven met sprekers; stemmen van deel 1 dienen als voorbeeld voor de volgende delen, zodat Spreker A overal dezelfde persoon blijft */
 async function diarizeAll(blob,onStep){
- const sp=await splitAudio(blob,480);const parts=sp.parts;if(!parts.length)throw new Error('Er is niets te horen in de opname.');
- const refs=[],lines=[];
- for(let i=0;i<parts.length;i++){
-  onStep&&onStep(i,parts.length);
-  const p=parts[i];const segs=await diarizeBlob(p.blob,p.name,refs.length?refs:null);
-  const known=new Set(refs.map(r=>r.name));
-  segs.forEach(s=>{let nm;if(known.has(s.speaker))nm=s.speaker;else if(!i)nm='Spreker '+s.speaker;else nm='Spreker '+s.speaker+(i+1);s.nm=nm});
-  if(!i){const by={};segs.forEach(s=>{const d=s.end-s.start;if(d>=2.5&&(!by[s.nm]||d>by[s.nm].end-by[s.nm].start))by[s.nm]=s});
-   for(const nm of Object.keys(by).slice(0,4)){const s=by[nm],a=Math.floor((p.from+s.start+.2)*sp.sr),b=Math.min(a+Math.floor(Math.min(9,s.end-s.start-.3)*sp.sr),sp.mono.length);if(b-a>=2*sp.sr)refs.push({name:nm,url:'data:audio/wav;base64,'+await b64FromBlob(wav(sp.mono.subarray(a,b),sp.sr))})}}
-  segs.forEach(s=>{const last=lines[lines.length-1];if(last&&last.nm===s.nm)last.t+=' '+s.text;else lines.push({nm:s.nm,t:s.text})});
- }
+ const sp=await splitAudio(blob,240);const parts=sp.parts;if(!parts.length)throw new Error('Er is niets te horen in de opname.');
+ const n=parts.length,res=new Array(n),refs=[];let done=0;
+ const step=()=>onStep&&onStep(done,n);step();
+ /* deel 1 eerst: daaruit komen de stemvoorbeelden */
+ res[0]=await diarizeBlob(parts[0].blob,parts[0].name,null);
+ res[0].forEach(s=>s.nm='Spreker '+s.speaker);done++;step();
+ const by={};res[0].forEach(s=>{const d=s.end-s.start;if(d>=2.5&&(!by[s.nm]||d>by[s.nm].end-by[s.nm].start))by[s.nm]=s});
+ for(const nm of Object.keys(by).slice(0,4)){const s=by[nm],p=parts[0],a=Math.floor((p.from+s.start+.2)*sp.sr),b=Math.min(a+Math.floor(Math.min(9,s.end-s.start-.3)*sp.sr),sp.mono.length);if(b-a>=2*sp.sr)refs.push({name:nm,url:'data:audio/wav;base64,'+await b64FromBlob(wav(sp.mono.subarray(a,b),sp.sr))})}
+ const known=new Set(refs.map(r=>r.name));
+ /* de rest tegelijk, 4 delen per keer */
+ let next=1;
+ const worker=async()=>{while(next<n){const i=next++;const segs=await diarizeBlob(parts[i].blob,parts[i].name,refs.length?refs:null);segs.forEach(s=>s.nm=known.has(s.speaker)?s.speaker:(/^Spreker /.test(s.speaker)?s.speaker:'Spreker '+s.speaker+(i+1)));res[i]=segs;done++;step()}};
+ await Promise.all([worker(),worker(),worker(),worker()]);
+ const lines=[];
+ res.forEach(segs=>segs.forEach(s=>{const last=lines[lines.length-1];if(last&&last.nm===s.nm)last.t+=' '+s.text;else lines.push({nm:s.nm,t:s.text})}));
  return lines.map(l=>l.nm+': '+l.t).join('\n');
 }
 function spkLabels(t){const s=[],seen=new Set();String(t||'').split('\n').forEach(l=>{const m=/^(Spreker [A-Z]\d*):/.exec(l);if(m&&!seen.has(m[1])){seen.add(m[1]);s.push(m[1])}});return s}
@@ -973,7 +977,7 @@ async function doTranscribe(auto){
  try{
   if(settings.spk!==false){
    try{st.textContent='Opname voorbereiden… (bij 1–2 uur kan dit even duren)';
-    const text=await diarizeAll(audioBlob,(i,n)=>{st.textContent=`Uitschrijven met sprekers… deel ${i+1} van ${n}`;pr.value=i/n});
+    const text=await diarizeAll(audioBlob,(i,n)=>{st.textContent=`Uitschrijven met sprekers… ${i} van ${n} delen klaar`;pr.value=i/n});
     cur.transcript=text;$('#fTranscript').value=text;cur.sprekers={};touch();renderSpk();pr.value=1;st.innerHTML='<span class="ok">✔ Uitgeschreven, per spreker</span>';idb.clear();ok=true;
     if(!auto)toast('Uitgeschreven. Vul in wie Spreker A, B… is en klik op "Maak verslag".');
     $('#fTranscript').scrollIntoView({behavior:'smooth',block:'center'});return ok}
@@ -1306,7 +1310,7 @@ function buildPdf(v){
  });
  y+=bh+20;
 
- // verslag: punten mogen over twee bladen lopen, zodat er geen grote witruimtes ontstaan
+ // verslag: elk punt blijft samen op één blad (alleen een punt langer dan een volledig blad loopt door)
  need(SEC_H+60);sec('Verslag');
  if(!v.verslag.length){T(M,y,'Nog geen verslag.','F1',9.5,C.muted);y+=16}
  v.verslag.forEach((it,i)=>{
@@ -1326,8 +1330,8 @@ function buildPdf(v){
   let k=0,first=true;
   while(k<rws.length){
    const avail=BOTTOM-y-PT-PB;
-   const minRows=first?Math.min(rws.length,nTitle+3):1;let minH=0;for(let q=k;q<k+minRows&&q<rws.length;q++)minH+=rws[q].h;
-   if(avail<minH&&y>TOP+1){newPage();continue}
+   const allH=rws.slice(k).reduce((a,r)=>a+r.h,0);
+   if(first&&allH>avail&&y>TOP+1&&allH<=BOTTOM-TOP-PT-PB){newPage();continue}
    let j=k,h=0;while(j<rws.length&&h+rws[j].h<=avail){h+=rws[j].h;j++}
    if(j===k){j=k+1;h=rws[k].h}
    const bh2=Math.max(PT+h+PB,first?42:0);
