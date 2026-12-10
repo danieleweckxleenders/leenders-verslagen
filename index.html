@@ -186,6 +186,8 @@ input[type=time]{cursor:pointer}
 .doc td .wk{display:inline-block;font-weight:600;font-size:11.5px;color:var(--warn);background:var(--warn-soft);padding:1px 9px;border-radius:99px;white-space:nowrap}
 .doc td.wie{font-weight:500}
 .doc .empty{color:var(--muted);font-style:italic}
+.doc .sumbox{background:#EEF2FD;border-radius:12px;padding:14px 18px;box-shadow:inset 4px 0 0 var(--accent2);font-size:13.5px;line-height:1.6}
+.doc .vi.besl{grid-template-columns:0 1fr;gap:0;box-shadow:none;border:0;padding:0 0 0 2px}
 .vaudio{background:var(--accent-soft);border-radius:14px;padding:10px 14px;margin-bottom:18px;display:flex;flex-direction:column;gap:6px}
 .vaudio small{font-size:10.5px;font-weight:600;letter-spacing:.09em;text-transform:uppercase;color:var(--accent)}
 .vaudio audio{width:100%}
@@ -392,7 +394,11 @@ input[type=time]{cursor:pointer}
   <div id="onderwerpenList"></div>
   <button class="b" id="addOnderwerp">➕ Onderwerp</button></div>
 
-  <div class="sub">🗒️ Verslag</div>
+  <div class="sub" style="margin-top:0">📝 Samenvatting <button class="b" id="btnSam" style="margin-left:auto;padding:5px 12px;font-size:12.5px;text-transform:none;letter-spacing:0">🤖 Samenvatting maken</button></div>
+  <textarea id="fSam" rows="4" placeholder="Korte samenvatting van de bespreking (komt op blad 1)"></textarea>
+  <div class="sub">⭐ Belangrijkste afspraken <span style="text-transform:none;letter-spacing:0;font-weight:400">– één per lijn</span></div>
+  <textarea id="fBes" rows="3" placeholder="bv. Levering liggers in WK 12"></textarea>
+  <div class="sub" style="margin-top:20px">🗒️ Verslag</div>
   <div id="verslagList"></div>
   <button class="b" id="addVerslag">➕ Punt in verslag</button>
 
@@ -572,7 +578,7 @@ async function initDb(){
 if(IN_CLAUDE)initDb();
 
 /* ===== huidig verslag ===== */
-function blank(){return{id:'v'+Date.now(),datum:today(),uur:'',soort:'',agenda:'',plaats:'',projectnr:'',projectnaam:'',aanwezig:[],afwezig:[],transcript:'',onderwerpen:[],verslag:[],acties:[]}}
+function blank(){return{id:'v'+Date.now(),datum:today(),uur:'',soort:'',agenda:'',plaats:'',projectnr:'',projectnaam:'',aanwezig:[],afwezig:[],transcript:'',samenvatting:'',beslissingen:[],onderwerpen:[],verslag:[],acties:[]}}
 let cur=LS.get('lv_concept',null)||blank();
 let dirty=false,draftT;
 function touch(){dirty=true;clearTimeout(draftT);draftT=setTimeout(()=>LS.set('lv_concept',cur),400)}
@@ -582,7 +588,8 @@ function showTab(t){document.querySelectorAll('nav button').forEach(b=>b.classLi
 document.querySelectorAll('nav button').forEach(b=>b.onclick=()=>showTab(b.dataset.tab));
 
 /* ===== formulier ===== */
-const FIELDS={fDatum:'datum',fPlaats:'plaats',fProjectnr:'projectnr',fProjectnaam:'projectnaam',fTranscript:'transcript'};
+const FIELDS={fDatum:'datum',fPlaats:'plaats',fProjectnr:'projectnr',fProjectnaam:'projectnaam',fTranscript:'transcript',fSam:'samenvatting'};
+$('#fBes').addEventListener('input',e=>{cur.beslissingen=e.target.value.split('\n');touch()});
 Object.entries(FIELDS).forEach(([id,k])=>$('#'+id).addEventListener('input',e=>{cur[k]=e.target.value;touch();if(k==='projectnr'||k==='projectnaam')renderPrev()}));
 
 function renderPeople(kind,boxSel){
@@ -649,7 +656,7 @@ $('#addActie').onclick=()=>{cur.acties.push({wat:'',wie:'',wanneer:''});renderAc
 
 function renderAll(){
  setTimeout(()=>{renderPrev();renderLive()},0);
- Object.entries(FIELDS).forEach(([id,k])=>$('#'+id).value=cur[k]||'');
+ Object.entries(FIELDS).forEach(([id,k])=>$('#'+id).value=cur[k]||'');$('#fBes').value=arr(cur.beslissingen).join('\n');
  renderPeople('aanwezig');renderPeople('afwezig');renderChips();renderOnderwerpen();renderVerslag();renderActies();
 }
 
@@ -996,6 +1003,7 @@ function stopPreview(){preview.on=false;try{preview.rec&&preview.rec.stop()}catc
 function startLive(){clearInterval(liveTimer);live=null;liveLen=0;renderLive();liveTimer=setInterval(()=>{if(document.visibilityState==='visible')liveUpdate(false)},60000)}
 $('#btnLive').onclick=()=>liveUpdate(true);
 /* ===== verslag maken ===== */
+const SAMRULE="\"samenvatting\": een samenvatting van wat er in de bespreking gezegd is en wat belangrijk is, in 4 tot 6 zinnen. Geef de inhoud zelf weer: de concrete feiten, cijfers, problemen, standpunten en wat er beslist werd (bv. \"De liggers worden in WK 12 geleverd; de klant wil de trappen in RAL 7016.\"). Schrijf NIET over de bespreking zelf: geen zinnen als \"Er werd gesproken over…\", \"Bespreking van…\" of \"Het overleg ging over…\". Begin met het belangrijkste. Laat bijzaken weg. \"beslissingen\": de belangrijkste beslissingen of afspraken, maximum 5, elk kort en concreet.";
 const SYS=`Je bent de verslaggever van Leenders NV, een staalbouwbedrijf in België. Je krijgt de transcriptie van een bespreking (werfvergadering, klantbespreking of intern overleg). Maak daar een beknopt, zakelijk besprekingsverslag van in het Nederlands (Vlaams taalgebruik is goed).
 
 Regels:
@@ -1008,10 +1016,11 @@ Regels:
 - Koppel wat bij elkaar hoort: komt een onderwerp later in het gesprek terug, voeg het samen in één verslagpunt. Volg waar mogelijk de volgorde van de agenda.
 - Je krijgt ook de openstaande actiepunten uit vorige verslagen van hetzelfde project, elk met een id. Geef in "opvolging" voor elk van die actiepunten aan of het in deze bespreking "afgerond" is, nog "open" blijft, of "niet besproken" werd, met een korte opmerking uit het gesprek. Blijft een vorig actiepunt open met een nieuwe afspraak, zet het dan ook in "acties".
 - Agendapunten die niet aan bod kwamen, zet je in "niet_besproken".
+- "samenvatting": een samenvatting van wat er in de bespreking gezegd is en wat belangrijk is, in 4 tot 6 zinnen. Geef de inhoud zelf weer: de concrete feiten, cijfers, problemen, standpunten en wat er beslist werd (bv. "De liggers worden in WK 12 geleverd; de klant wil de trappen in RAL 7016."). Schrijf NIET over de bespreking zelf: geen zinnen als "Er werd gesproken over…", "Bespreking van…" of "Het overleg ging over…". Begin met het belangrijkste. Laat bijzaken weg. "beslissingen": de belangrijkste beslissingen of afspraken, maximum 5, elk kort en concreet.
 - Bij wie in de actielijst: de persoon die het doet als dat duidelijk is, anders de firma.
 
 Antwoord ALLEEN met JSON in deze vorm:
-{"plaats":"","aanwezig":[{"naam":"","organisatie":""}],"afwezig":[{"naam":"","organisatie":""}],"onderwerpen":[""],"verslag":[{"titel":"","tekst":"","punten":[""]}],"acties":[{"wat":"","wie":"","wanneer":""}],"opvolging":[{"id":"","status":"afgerond|open|niet besproken","opmerking":""}],"niet_besproken":[""]}
+{"plaats":"","aanwezig":[{"naam":"","organisatie":""}],"afwezig":[{"naam":"","organisatie":""}],"onderwerpen":[""],"verslag":[{"titel":"","tekst":"","punten":[""]}],"acties":[{"wat":"","wie":"","wanneer":""}],"opvolging":[{"id":"","status":"afgerond|open|niet besproken","opmerking":""}],"niet_besproken":[""],"samenvatting":"","beslissingen":[""]}
 "onderwerpen" is de korte opsomming van de besproken onderwerpen, in dezelfde volgorde als "verslag". Vul aanwezigen alleen in als ze uit de gegevens of de transcriptie blijken.`;
 async function doMake(auto){
  if(busy)return;
@@ -1050,6 +1059,7 @@ ${tr}`;
   }
   j=j||{};
   cur.onderwerpen=arr(j.onderwerpen).map(str).filter(Boolean);
+  cur.samenvatting=str(j.samenvatting).trim();cur.beslissingen=arr(j.beslissingen).map(str).map(x=>x.trim()).filter(Boolean).slice(0,5);
   cur.verslag=arr(j.verslag).map(v=>({titel:str(v.titel),tekst:str(v.tekst),punten:arr(v.punten).map(str).filter(Boolean)}));
   cur.acties=arr(j.acties).map(a=>({wat:str(a.wat),wie:str(a.wie),wanneer:str(a.wanneer)}));
   const prevMap=new Map(prevOpen().map(a=>[a.id,a]));
@@ -1073,6 +1083,18 @@ ${tr}`;
  finally{busy=false;$('#btnMake').disabled=false}
 }
 $('#btnMake').onclick=()=>doMake(false);
+$('#btnSam').onclick=async()=>{
+ if(!cur.verslag.length){toast('Maak eerst het verslag.',true);return}
+ if(!apiKey()&&!CAP.sample){toast('Vul eerst je API-sleutel in bij Instellingen.',true);return}
+ const btn=$('#btnSam');btn.disabled=true;btn.textContent='⏳ Bezig…';
+ try{
+  const txt=cur.verslag.map((x,i)=>pad(i+1)+'. '+x.titel+(x.tekst?'\n'+x.tekst:'')+arr(x.punten).filter(Boolean).map(p=>'\n- '+p).join('')).join('\n\n')+'\n\nACTIELIJST:\n'+cur.acties.filter(a=>a.wat).map(a=>'- '+a.wat+(a.wie?' ('+a.wie+')':'')+(a.wanneer?' – '+a.wanneer:'')).join('\n');
+  const j=await askJSON('Je bent de verslaggever van Leenders NV (staalbouw, België). Je krijgt een besprekingsverslag'+(cur.transcript&&cur.transcript.trim()?' en de transcriptie van de bespreking':'')+'. Maak in het Nederlands: '+SAMRULE+' Verzin niets. Antwoord ALLEEN met JSON: {"samenvatting":"","beslissingen":[""]}','Project: '+[cur.projectnr,cur.projectnaam].filter(Boolean).join(' ')+'\nDatum: '+fmtDate(cur.datum)+'\n\nVERSLAG:\n'+txt+(cur.transcript&&cur.transcript.trim()?'\n\nTRANSCRIPTIE:\n'+cur.transcript.slice(0,60000):''),'default');
+  cur.samenvatting=str(j.samenvatting).trim();cur.beslissingen=arr(j.beslissingen).map(str).map(x=>x.trim()).filter(Boolean).slice(0,5);
+  $('#fSam').value=cur.samenvatting;$('#fBes').value=cur.beslissingen.join('\n');touch();saveCurrent(true);toast('Samenvatting gemaakt.');
+ }catch(e){toast('Samenvatting maken lukte niet: '+(e&&e.message||e),true)}
+ finally{btn.disabled=false;btn.textContent='🤖 Samenvatting maken'}
+};
 
 /* ===== bewaren / lijst ===== */
 function fileBase(v){return('Besprekingsverslag '+[cleanV(v.projectnr),cleanV(v.projectnaam),fmtDate(v.datum).replace(/\//g,'-')].filter(Boolean).join(' ')).replace(/[\\/:*?"<>|]+/g,'').trim()}
@@ -1141,6 +1163,8 @@ function verslagHtml(v){
  <div class="dhead"><small>Leenders NV${soort?' · '+escH(soort):''}</small><h1>Besprekingsverslag</h1>${pnr?`<span class="pnr">${escH(pnr)}</span>`:''}</div>
  <div class="meta"><div class="tile"><small>📅 Datum</small><b>${fmtDate(v.datum)||'—'}${v.uur?' · '+escH(v.uur):''}</b></div><div class="tile"><small>📍 Plaats</small><b>${escH(plaats)||'—'}</b></div><div class="tile"><small>🏗️ Project</small><b>${escH([pnr,pnaam].filter(Boolean).join(' – '))||'—'}</b></div></div>
  <div class="pp"><div class="box"><small>👥 Aanwezig</small><ul>${pl(v.aanwezig)}</ul></div><div class="box"><small>🚫 Afwezig</small><ul>${pl(v.afwezig)}</ul></div></div>
+ ${String(v.samenvatting||'').trim()?`<div class="sec">📝 Samenvatting</div><div class="sumbox">${escH(v.samenvatting).replace(/\n/g,'<br>')}</div>`:''}
+ ${arr(v.beslissingen).filter(x=>String(x).trim()).length?`<div class="sec">⭐ Belangrijkste afspraken</div><div class="vi besl"><div></div><div><ul>${arr(v.beslissingen).filter(x=>String(x).trim()).map(x=>'<li>'+escH(x)+'</li>').join('')}</ul></div></div>`:''}
  <div class="sec">🗒️ Verslag</div>${v.verslag.length?v.verslag.map((x,i)=>{const pts=arr(x.punten).filter(p=>String(p).trim());return `<div class="vi"><span class="n">${pad(i+1)}</span><div><b>${escH(x.titel)}</b>${x.tekst?'<p>'+escH(x.tekst).replace(/\n/g,'<br>')+'</p>':''}${pts.length?'<ul>'+pts.map(p=>'<li>'+ptH(p)+'</li>').join('')+'</ul>':''}</div></div>`}).join(''):'<div class="empty">Nog geen verslag.</div>'}
  <div class="sec">✅ Actielijst</div><table><thead><tr><th style="width:9%">Nr</th><th>Wat</th><th style="width:22%">Wie</th><th style="width:18%">Wanneer</th></tr></thead><tbody>${ac.length?ac.map((a,i)=>`<tr><td><span class="nr">${pad(i+1)}</span></td><td>${escH(a.wat)}</td><td class="wie">${escH(a.wie)}</td><td>${a.wanneer?'<span class="wk">'+escH(a.wanneer)+'</span>':''}</td></tr>`).join(''):'<tr><td></td><td class="empty">Geen actiepunten.</td><td></td><td></td></tr>'}</tbody></table><img class="dfoot" src="${FOOT_IMG}" alt="Leenders NV – adressen en certificaten">`}
 function printVerslag(v){$('#printArea').innerHTML=verslagHtml(v);const img=$('#printArea img.dlogo');const go=()=>{try{window.print()}catch(e){toast('Afdrukken lukt hier niet.',true)}};if(img.complete)go();else img.onload=go}
@@ -1248,6 +1272,22 @@ function buildPdf(v){
  });
  y+=bh+20;
 
+ // samenvatting + belangrijkste afspraken op blad 1
+ const sam=String(v.samenvatting||'').trim(),bes=arr(v.beslissingen).map(x=>String(x).trim()).filter(Boolean);
+ if(sam){
+  sec('Samenvatting');
+  const sl=[];sam.split(/\n+/).forEach((par,pi)=>{if(pi)sl.push('');pdfWrap(par,'F1',10,CW-40).forEach(l=>sl.push(l))});
+  const sh=16+sl.length*15+12;need(sh);
+  rr(M,y,CW,sh,9,[.933,.949,.992]);rr(M+.7,y+9,3.2,sh-18,1.6,C.blue);
+  let yy=y+16;sl.forEach(l=>{if(l)T(M+22,yy,l,'F1',10,C.fg);yy+=l?15:7});y+=sh+16;
+ }
+ if(bes.length){
+  sec('Belangrijkste afspraken');
+  bes.forEach(x=>{const ls=pdfWrap(x,'F1',10,CW-24);need(ls.length*15+6);circ(M+6,y+5.5,5.5,C.okSoft);check(M+3.6,y+5.9,C.ok);ls.forEach((l,j)=>T(M+20,y+j*15,l,'F1',10,C.fg));y+=ls.length*15+6});
+  y+=8;
+ }
+ if(sam||bes.length)newPage();
+
  // verslag: elk punt blijft samen op één blad (alleen een punt langer dan een volledig blad loopt door)
  need(SEC_H+60);sec('Verslag');
  if(!v.verslag.length){T(M,y,'Nog geen verslag.','F1',9.5,C.muted);y+=16}
@@ -1349,39 +1389,65 @@ const LIST=(num,ind)=>'<w:pStyle w:val="Lijstalinea"/><w:numPr><w:ilvl w:val="0"
 const NOB='<w:top w:val="nil"/><w:left w:val="nil"/><w:bottom w:val="nil"/><w:right w:val="nil"/><w:insideH w:val="nil"/><w:insideV w:val="nil"/>';
 function wCell(w,content,borders){return '<w:tc><w:tcPr><w:tcW w:w="'+w+'" w:type="dxa"/>'+(borders?'<w:tcBorders>'+borders+'</w:tcBorders>':'')+'</w:tcPr>'+(content||wP(''))+'</w:tc>'}
 function wTbl(widths,rowsXml,mar,left){return '<w:tbl><w:tblPr><w:tblW w:w="'+widths.reduce((a,b)=>a+b,0)+'" w:type="dxa"/><w:tblLayout w:type="fixed"/><w:tblBorders>'+NOB+'</w:tblBorders><w:tblCellMar><w:top w:w="'+(mar||0)+'" w:type="dxa"/><w:left w:w="'+(left==null?57:left)+'" w:type="dxa"/><w:bottom w:w="'+(mar||0)+'" w:type="dxa"/><w:right w:w="57" w:type="dxa"/></w:tblCellMar><w:tblLook w:val="0000"/></w:tblPr><w:tblGrid>'+widths.map(w=>'<w:gridCol w:w="'+w+'"/>').join('')+'</w:tblGrid>'+rowsXml+'</w:tbl>'}
+/* Word in dezelfde opmaak als de PDF */
+const DX={navy:'00134E',blue:'2F54D9',soft:'E4E9FA',soft2:'EEF2FD',surf:'F4F6FB',line:'DDE2EE',fg:'14192B',muted:'667089',red:'D32030',ok:'1F8A58',warn:'B27208',warnSoft:'FBF0D5',white:'FFFFFF'};
+function dR(text,o){o=o||{};let p='<w:rFonts w:ascii="Arial" w:hAnsi="Arial" w:cs="Arial"/>';if(o.b)p+='<w:b/><w:bCs/>';if(o.i)p+='<w:i/><w:iCs/>';if(o.caps)p+='<w:caps/>';p+='<w:color w:val="'+(o.c||DX.fg)+'"/>';if(o.sp)p+='<w:spacing w:val="'+o.sp+'"/>';p+='<w:sz w:val="'+(o.sz||19)+'"/><w:szCs w:val="'+(o.sz||19)+'"/>';if(o.shd)p+='<w:shd w:val="clear" w:color="auto" w:fill="'+o.shd+'"/>';
+ return String(text??'').split(/\r?\n/).map((l,i)=>(i?'<w:r><w:rPr>'+p+'</w:rPr><w:br/></w:r>':'')+'<w:r><w:rPr>'+p+'</w:rPr><w:t xml:space="preserve">'+xe(l)+'</w:t></w:r>').join('')}
+function dP(runs,o){o=o||{};let p='';if(o.keep)p+='<w:keepNext/><w:keepLines/>';if(o.pb)p+='<w:pageBreakBefore/>';if(o.bdr)p+='<w:pBdr>'+o.bdr+'</w:pBdr>';if(o.tabs)p+='<w:tabs>'+o.tabs+'</w:tabs>';
+ p+='<w:spacing w:before="'+(o.before||0)+'" w:after="'+(o.after||0)+'" w:line="'+(o.line||252)+'" w:lineRule="auto"/>';if(o.ind)p+=o.ind;if(o.jc)p+='<w:jc w:val="'+o.jc+'"/>';
+ return '<w:p><w:pPr>'+p+'</w:pPr>'+(runs||'')+'</w:p>'}
+const dB=(c,sz)=>'w:val="single" w:sz="'+(sz||6)+'" w:space="0" w:color="'+c+'"';
+const dNone='<w:top w:val="nil"/><w:left w:val="nil"/><w:bottom w:val="nil"/><w:right w:val="nil"/>';
+function dCell(w,content,o){o=o||{};let p='<w:tcW w:w="'+w+'" w:type="dxa"/>';p+='<w:tcBorders>'+(o.bdr||dNone)+'</w:tcBorders>';if(o.fill)p+='<w:shd w:val="clear" w:color="auto" w:fill="'+o.fill+'"/>';
+ p+='<w:tcMar><w:top w:w="'+(o.mt??90)+'" w:type="dxa"/><w:left w:w="'+(o.ml??170)+'" w:type="dxa"/><w:bottom w:w="'+(o.mb??90)+'" w:type="dxa"/><w:right w:w="'+(o.mr??140)+'" w:type="dxa"/></w:tcMar>';if(o.va)p+='<w:vAlign w:val="'+o.va+'"/>';
+ return '<w:tc><w:tcPr>'+p+'</w:tcPr>'+(content||dP(''))+'</w:tc>'}
+function dTbl(widths,rows,o){o=o||{};return '<w:tbl><w:tblPr><w:tblW w:w="'+widths.reduce((a,b)=>a+b,0)+'" w:type="dxa"/>'+(o.spacing?'<w:tblCellSpacing w:w="'+o.spacing+'" w:type="dxa"/>':'')+(o.ind!=null?'<w:tblInd w:w="'+o.ind+'" w:type="dxa"/>':'')+'<w:tblLayout w:type="fixed"/><w:tblBorders>'+dNone+'<w:insideH w:val="nil"/><w:insideV w:val="nil"/></w:tblBorders><w:tblCellMar><w:left w:w="0" w:type="dxa"/><w:right w:w="0" w:type="dxa"/></w:tblCellMar><w:tblLook w:val="0000"/></w:tblPr><w:tblGrid>'+widths.map(w=>'<w:gridCol w:w="'+w+'"/>').join('')+'</w:tblGrid>'+rows+'</w:tbl>'}
+function dRow(cells,o){o=o||{};return '<w:tr><w:trPr>'+(o.cant?'<w:cantSplit/>':'')+(o.head?'<w:tblHeader/>':'')+(o.h?'<w:trHeight w:val="'+o.h+'" w:hRule="exact"/>':'')+(o.spacing?'<w:tblCellSpacing w:w="'+o.spacing+'" w:type="dxa"/>':'')+'</w:trPr>'+cells+'</w:tr>'}
 function buildBody(v){
- let id=0;const red=()=>RED_LINE.replace(/__ID__/g,String(880000+(++id)));
- const lbl=(l,val)=>wP('<w:r><w:rPr>'+wB+'</w:rPr><w:t>'+xe(l)+'</w:t></w:r><w:r><w:tab/></w:r>'+wRuns(val),wTABS);
- const ppl=l=>{const f=(l||[]).filter(p=>p&&String(p.naam||'').trim());return f.length?f.map(p=>wP(wRuns(p.naam+(p.org?'  ('+p.org+')':'')),LIST(3,'<w:ind w:left="284" w:hanging="284"/>'))).join(''):wP(wRuns('-'),'<w:ind w:left="284"/>')};
+ v=Object.assign({verslag:[],acties:[],aanwezig:[],afwezig:[],beslissingen:[]},v);
+ const pnr=cleanV(v.projectnr),pnaam=cleanV(v.projectnaam),plaats=cleanV(v.plaats),soort=cleanV(v.soort);
+ const TW=9076;const gap=dP('',{line:120});
+ const sec=(t,o)=>dP(dR(t.toUpperCase(),{b:true,c:DX.navy,sz:16,sp:20}),Object.assign({keep:true,before:300,after:140,bdr:'<w:left w:val="single" w:sz="24" w:space="6" w:color="'+DX.red+'"/>',ind:'<w:ind w:left="120"/>'},o||{}));
  let b='';
- b+=wP(wRuns('Besprekingsverslag','<w:rFonts w:ascii="Prometo" w:hAnsi="Prometo"/><w:b/><w:bCs/><w:color w:val="002060"/><w:sz w:val="32"/><w:szCs w:val="32"/>'),wTABS);
- b+=wP('',wTABS);
- b+=lbl('Datum:',fmtDate(v.datum)+(v.uur?'  –  '+v.uur:''));
- if(cleanV(v.soort))b+=lbl('Soort:',cleanV(v.soort));
- b+=lbl('Plaats:',cleanV(v.plaats));
- b+=lbl('Project:',[cleanV(v.projectnr),cleanV(v.projectnaam)].filter(Boolean).join(' – '));
- b+=red();
- const head=t=>wP('<w:r><w:rPr>'+wB+'</w:rPr><w:t>'+xe(t)+'</w:t></w:r>');
- b+=wTbl([4535,4535],'<w:tr>'+wCell(4535,head('Aanwezig:')+ppl(v.aanwezig))+wCell(4535,head('Afwezig:')+ppl(v.afwezig))+'</w:tr>',0,0);
- b+=red();
- b+=head('Verslag:');
- const wPt=p=>wRuns(p);
- (v.verslag||[]).forEach(x=>{
-  b+=wP(wRuns(x.titel,wB),LIST(7));
-  if(String(x.tekst||'').trim())b+=wP(wRuns(x.tekst),'<w:pStyle w:val="Lijstalinea"/><w:ind w:left="720"/>');
-  const pts=(x.punten||[]).filter(p=>String(p).trim());
-  if(pts.length){b+=wP('','<w:pStyle w:val="Lijstalinea"/><w:ind w:left="720"/>');b+=pts.map(p=>wP(wPt(p),LIST(4,'<w:ind w:left="993" w:hanging="284"/>'))).join('')}
-  b+=wP('','<w:pStyle w:val="Lijstalinea"/><w:ind w:left="720"/>');
+ // kop
+ b+=dP(dR(soort?'Leenders NV · '+soort:'Leenders NV',{b:true,caps:true,c:DX.muted,sz:14,sp:20}),{after:40});
+ b+=dTbl([TW-2300,2300],dRow(dCell(TW-2300,dP(dR('Besprekingsverslag',{b:true,c:DX.navy,sz:44})),{ml:0,mt:0,mb:60,va:'bottom'})+dCell(2300,pnr?dP(dR(' '+pnr+' ',{b:true,c:DX.blue,sz:17,shd:DX.soft}),{jc:'right'}):dP(''),{mr:0,mt:0,mb:80,va:'bottom'})));
+ b+=dTbl([920,TW-920],dRow(dCell(920,dP('',{line:20}),{bdr:'<w:bottom '+dB(DX.red,16)+'/>',mt:0,mb:0,ml:0,mr:0})+dCell(TW-920,dP('',{line:20}),{bdr:'<w:bottom '+dB(DX.line,8)+'/>',mt:0,mb:0,ml:0,mr:0})));
+ b+=dP('',{after:160});
+ // tegels
+ const tw=Math.floor((TW-2*120)/3),tile=(l,val)=>dCell(tw,dP(dR(l,{b:true,caps:true,c:DX.muted,sz:13,sp:16}),{after:40})+dP(dR(val||'—',{b:true,c:val?DX.navy:DX.muted,sz:21})),{bdr:'<w:top '+dB(DX.line)+'/><w:left '+dB(DX.blue,24)+'/><w:bottom '+dB(DX.line)+'/><w:right '+dB(DX.line)+'/>',mt:110,mb:110,ml:200});
+ b+=dTbl([tw,tw,tw],dRow(tile('Datum',fmtDate(v.datum)+(v.uur?' · '+v.uur:''))+tile('Plaats',plaats)+tile('Project',[pnr,pnaam].filter(Boolean).join(' – ')),{spacing:40}),{spacing:40,ind:-40});
+ b+=dP('',{after:100});
+ // aanwezig / afwezig
+ const pw=Math.floor((TW-120)/2),pp=(l,list)=>{const f=arr(list).filter(p=>String(p.naam||'').trim());return dCell(pw,dP(dR(l,{b:true,caps:true,c:DX.muted,sz:13,sp:16}),{after:80})+(f.length?f.map(p=>dP(dR(p.naam,{b:true,sz:19})+(cleanV(p.org)?dR('  · '+p.org,{c:DX.muted,sz:19}):''),{after:30})).join(''):dP(dR('—',{c:DX.muted}))),{fill:DX.surf,mt:130,mb:130,ml:200})};
+ b+=dTbl([pw,pw],dRow(pp('Aanwezig',v.aanwezig)+pp('Afwezig',v.afwezig),{spacing:40}),{spacing:40,ind:-40});
+ // samenvatting
+ const sam=String(v.samenvatting||'').trim(),bes=arr(v.beslissingen).map(x=>String(x).trim()).filter(Boolean),hasSum=!!(sam||bes.length);
+ if(sam){b+=sec('Samenvatting');b+=dTbl([TW],dRow(dCell(TW,sam.split(/\n+/).map((t,i,a)=>dP(dR(t,{sz:20}),{line:300,after:i<a.length-1?100:0})).join(''),{fill:DX.soft2,bdr:'<w:left '+dB(DX.blue,24)+'/>',mt:170,mb:170,ml:240,mr:240})))}
+ if(bes.length){b+=sec('Belangrijkste afspraken');bes.forEach(x=>{b+=dP(dR('✓',{b:true,c:DX.ok,sz:19})+'<w:r><w:tab/></w:r>'+dR(x,{sz:19}),{after:70,line:264,tabs:'<w:tab w:val="left" w:pos="340"/>',ind:'<w:ind w:left="340" w:hanging="340"/>'})})}
+ // verslag
+ b+=sec('Verslag',hasSum?{pb:true,before:0}:{});
+ if(!v.verslag.length)b+=dP(dR('Nog geen verslag.',{i:true,c:DX.muted}));
+ v.verslag.forEach((x,i)=>{
+  const pts=arr(x.punten).map(p=>String(p).trim()).filter(Boolean);
+  let c=dP(dR(x.titel||'',{b:true,c:DX.navy,sz:21}),{after:String(x.tekst||'').trim()||pts.length?50:0});
+  if(String(x.tekst||'').trim())c+=dP(dR(x.tekst,{c:DX.muted,sz:19}),{after:pts.length?90:0,line:264});
+  pts.forEach((p,k)=>{c+=dP(dR('✓',{b:true,c:DX.ok,sz:17})+'<w:r><w:tab/></w:r>'+dR(p,{sz:19}),{after:k<pts.length-1?50:0,line:264,tabs:'<w:tab w:val="left" w:pos="300"/>',ind:'<w:ind w:left="300" w:hanging="300"/>'})});
+  const bl='<w:top '+dB(DX.line)+'/><w:bottom '+dB(DX.line)+'/>';
+  b+=dTbl([760,TW-760],dRow(dCell(760,dP(dR(' '+pad(i+1)+' ',{b:true,c:DX.white,sz:19,shd:DX.navy}),{jc:'center'}),{bdr:bl+'<w:left '+dB(DX.blue,24)+'/>',mt:150,mb:150,ml:60,mr:60})+dCell(TW-760,c,{bdr:bl+'<w:right '+dB(DX.line)+'/>',mt:150,mb:150,ml:60,mr:200}),{cant:true}));
+  b+=gap;
  });
- b+=red();
- const W=[700,4770,2000,1600];
- const hb='<w:bottom w:val="single" w:sz="8" w:space="0" w:color="002060"/>',rb='<w:bottom w:val="single" w:sz="4" w:space="0" w:color="D9D9D9"/>';
- let rows='<w:tr><w:trPr><w:tblHeader/></w:trPr>'+['Nr','Wat','Wie','Wanneer'].map((t,i)=>wCell(W[i],wP('<w:r><w:rPr>'+wB+'</w:rPr><w:t>'+t+'</w:t></w:r>'),hb)).join('')+'</w:tr>';
- const ac=(v.acties||[]).filter(a=>a&&(a.wat||a.wie||a.wanneer));
- ac.forEach((a,i)=>{rows+='<w:tr><w:trPr><w:cantSplit/></w:trPr>'+[String(i+1).padStart(2,'0'),a.wat,a.wie,a.wanneer].map((t,j)=>wCell(W[j],wP(wRuns(t)),rb)).join('')+'</w:tr>'});
- if(!ac.length)rows+='<w:tr>'+W.map((w,j)=>wCell(w,wP(j===1?wRuns('Geen actiepunten.'):''),rb)).join('')+'</w:tr>';
- b+=wTbl(W,rows,40);
- b+=wP('');
+ // actielijst: samen houden
+ b+=sec('Actielijst');
+ const W=[820,TW-820-2050-1650,2050,1650];
+ const ac=v.acties.filter(a=>a&&(a.wat||a.wie||a.wanneer));
+ const hc=(w,t)=>dCell(w,dP(dR(t,{b:true,caps:true,c:DX.white,sz:13,sp:16}),{keep:true}),{fill:DX.navy,mt:110,mb:110,ml:150});
+ let rows=dRow(hc(W[0],'Nr')+hc(W[1],'Wat')+hc(W[2],'Wie')+hc(W[3],'Wanneer'),{head:true,cant:true});
+ ac.forEach((a,i)=>{const last=i===ac.length-1,o={keep:!last,line:264},fill=i%2?DX.surf:null,bd='<w:bottom '+dB(DX.line,4)+'/>',cm={fill,bdr:bd,mt:100,mb:100,ml:150};
+  rows+=dRow(dCell(W[0],dP(dR(' '+pad(i+1)+' ',{b:true,c:DX.blue,sz:15,shd:DX.soft}),o),cm)+dCell(W[1],dP(dR(a.wat||'',{sz:19}),o),cm)+dCell(W[2],dP(dR(a.wie||'',{b:true,c:DX.navy,sz:19}),o),cm)+dCell(W[3],dP(a.wanneer?dR(' '+a.wanneer+' ',{b:true,c:DX.warn,sz:15,shd:DX.warnSoft}):'',o),cm),{cant:true})});
+ if(!ac.length)rows+=dRow(dCell(W[0],dP(''))+dCell(W[1],dP(dR('Geen actiepunten.',{i:true,c:DX.muted})))+dCell(W[2],dP(''))+dCell(W[3],dP('')));
+ b+=dTbl(W,rows);
+ b+=dP('');
  return b;
 }
 function b64u8(s){const bin=atob(s),u=new Uint8Array(bin.length);for(let i=0;i<bin.length;i++)u[i]=bin.charCodeAt(i);return u}
