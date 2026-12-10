@@ -942,9 +942,18 @@ async function diarizeAll(blob,onStep){
  let next=1;
  const worker=async()=>{while(next<n){const i=next++;const segs=await diarizeBlob(parts[i].blob,parts[i].name,refs.length?refs:null);segs.forEach(s=>s.nm=known.has(s.speaker)?s.speaker:(/^Spreker /.test(s.speaker)?s.speaker:'Spreker '+s.speaker+(i+1)));res[i]=segs;done++;step()}};
  await Promise.all([worker(),worker(),worker(),worker()]);
- const lines=[];
- res.forEach(segs=>segs.forEach(s=>{const last=lines[lines.length-1];if(last&&last.nm===s.nm)last.t+=' '+s.text;else lines.push({nm:s.nm,t:s.text})}));
- return lines.map(l=>l.nm+': '+l.t).join('\n');
+ /* spreekbeurten maken: opeenvolgende stukken van dezelfde spreker samenvoegen */
+ const turns=[];
+ res.forEach((segs,i)=>{const off=parts[i].from;segs.forEach(s=>{const last=turns[turns.length-1],st=off+s.start,en=off+s.end;
+  if(last&&last.nm===s.nm&&st-last.end<2&&en-last.start<240){last.end=en;last.t+=' '+s.text}else turns.push({nm:s.nm,start:st,end:en,t:s.text})})});
+ /* de tekst zelf opnieuw uitschrijven met het gewone model: dat verstaat Nederlands/Vlaams veel beter */
+ const jobs=turns.filter(t=>t.end-t.start>=1.2);let k=0,ok2=0;const base=transPrompt('');
+ window.__n0=n;const tStep=()=>onStep&&onStep(n+ok2,n+jobs.length,'tekst');tStep();
+ const w2=async()=>{while(k<jobs.length){const t=jobs[k++];const a=Math.max(0,Math.floor((t.start-.15)*sp.sr)),b=Math.min(sp.mono.length,Math.ceil((t.end+.2)*sp.sr));
+  try{const tx=await transcribeBlob(wav(sp.mono.subarray(a,b),sp.sr),'beurt.wav',base);if(tx)t.t=tx}catch(e){if(/sleutel|tegoed/i.test(e.message))throw e}
+  ok2++;tStep()}};
+ await Promise.all([w2(),w2(),w2(),w2(),w2(),w2()]);
+ return turns.map(l=>l.nm+': '+l.t.trim()).join('\n');
 }
 function spkLabels(t){const s=[],seen=new Set();String(t||'').split('\n').forEach(l=>{const m=/^(Spreker [A-Z]\d*):/.exec(l);if(m&&!seen.has(m[1])){seen.add(m[1]);s.push(m[1])}});return s}
 function spkSample(t,lab){const l=String(t||'').split('\n').filter(x=>x.startsWith(lab+':')).map(x=>x.slice(lab.length+1).trim()).sort((a,b)=>b.length-a.length)[0]||'';return l.length>110?l.slice(0,110)+'…':l}
@@ -977,7 +986,7 @@ async function doTranscribe(auto){
  try{
   if(settings.spk!==false){
    try{st.textContent='Opname voorbereiden… (bij 1–2 uur kan dit even duren)';
-    const text=await diarizeAll(audioBlob,(i,n)=>{st.textContent=`Uitschrijven met sprekers… ${i} van ${n} delen klaar`;pr.value=i/n});
+    const text=await diarizeAll(audioBlob,(i,n,ph)=>{const n0=ph==='tekst'?window.__n0:0;st.textContent=ph==='tekst'?`Tekst uitschrijven… ${i-n0} van ${n-n0} spreekbeurten`:`Sprekers herkennen… ${i} van ${n} delen klaar`;pr.value=i/n});
     cur.transcript=text;$('#fTranscript').value=text;cur.sprekers={};touch();renderSpk();pr.value=1;st.innerHTML='<span class="ok">✔ Uitgeschreven, per spreker</span>';idb.clear();ok=true;
     if(!auto)toast('Uitgeschreven. Vul in wie Spreker A, B… is en klik op "Maak verslag".');
     $('#fTranscript').scrollIntoView({behavior:'smooth',block:'center'});return ok}
